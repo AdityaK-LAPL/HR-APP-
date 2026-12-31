@@ -6,6 +6,7 @@ const named = <K extends string>(load: () => Promise<Record<K, React.ComponentTy
 
 export const EmployeeDashboard = named(() => import('@/features/dashboard/EmployeeDashboard'), 'EmployeeDashboard')
 export const TasksPage = named(() => import('@/features/tasks/TasksPage'), 'TasksPage')
+export const UnassignedTasksPage = named(() => import('@/features/tasks/UnassignedTasksPage'), 'UnassignedTasksPage')
 export const TaskDetailPage = named(() => import('@/features/tasks/TaskDetailPage'), 'TaskDetailPage')
 export const ProjectsPage = named(() => import('@/features/projects/ProjectsPage'), 'ProjectsPage')
 export const ProjectDetailPage = named(() => import('@/features/projects/ProjectDetailPage'), 'ProjectDetailPage')

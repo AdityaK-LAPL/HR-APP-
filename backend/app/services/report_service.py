@@ -58,7 +58,9 @@ async def attendance_report(
 ) -> list[AttendanceReportRow]:
     stmt = select(
         AttendanceDay.user_id,
-        func.count(AttendanceDay.id).filter(AttendanceDay.punch_in_time.is_not(None)).label("days_present"),
+        func.count(AttendanceDay.id)
+        .filter(AttendanceDay.punch_in_time.is_not(None))
+        .label("days_present"),
         func.coalesce(func.sum(AttendanceDay.total_duration_minutes), 0).label("total_minutes"),
     ).group_by(AttendanceDay.user_id)
 
@@ -117,7 +119,7 @@ async def workload_report(db: AsyncSession, *, actor: CurrentUser) -> list[Workl
 
     task_stmt = (
         select(Task.assigned_to, func.count(Task.id))
-        .where(Task.status.not_in(("completed", "cancelled")))
+        .where(Task.status.not_in(("completed", "cancelled")), Task.assigned_to.is_not(None))
         .group_by(Task.assigned_to)
     )
     if scoped_ids is not None:
@@ -165,9 +167,7 @@ async def service_activity_report(
     total_calls = sum(c.count for c in by_status)
 
     resolution_stmt = select(
-        func.avg(
-            func.extract("epoch", ServiceCall.updated_at - ServiceCall.created_at) / 60
-        )
+        func.avg(func.extract("epoch", ServiceCall.updated_at - ServiceCall.created_at) / 60)
     ).where(ServiceCall.status.in_(RESOLVED_STATUSES))
     if actor.role == "manager":
         scoped_ids = select(ManagerHierarchyClosure.descendant_id).where(

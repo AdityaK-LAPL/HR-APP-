@@ -111,10 +111,12 @@ describe('Company-wide screens for the Owner', () => {
   it('tasks: can assign to anyone active', async () => {
     setup([http.get(`${BASE}/tasks`, () => HttpResponse.json(list([])))])
     renderApp('/tasks')
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Assign a task' }))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add tasks' }))
     const dialog = within(await screen.findByRole('dialog'))
-    expect(await dialog.findByRole('option', { name: /Erin Employee/ })).toBeInTheDocument()
-    expect(dialog.getByRole('option', { name: /Manny Manager/ })).toBeInTheDocument()
+    await user.click(dialog.getByText(/nobody yet \(unassigned\)/i))
+    expect(await dialog.findByLabelText(/Erin Employee/)).toBeInTheDocument()
+    expect(dialog.getByLabelText(/Manny Manager/)).toBeInTheDocument()
   })
 
   it('projects: can create, filter by manager, and see archived ones marked as archived', async () => {

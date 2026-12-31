@@ -18,6 +18,7 @@ import {
   FileText,
   History,
   LayoutDashboard,
+  ListTodo,
   Settings2,
   ShieldCheck,
   Users,
@@ -72,6 +73,15 @@ export const ROUTES: readonly RouteSpec[] = [
     mobileBar: ALL_ROLES,
     phase: 7,
     description: 'Assigned work, status and history.',
+  },
+  {
+    path: 'unassigned-tasks',
+    title: 'Unassigned tasks',
+    icon: ListTodo,
+    section: 'Workspace',
+    roles: ['owner', 'manager'],
+    phase: 19,
+    description: 'Tasks listed but not given to anyone yet.',
   },
   {
     path: 'attendance',

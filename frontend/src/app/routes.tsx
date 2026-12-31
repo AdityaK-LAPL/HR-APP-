@@ -27,6 +27,7 @@ const everyone = (screen: React.ReactNode): RoleScreens => ({ employee: screen, 
 const SCREENS: Record<string, RoleScreens> = {
   dashboard: { employee: <Screen.EmployeeDashboard />, manager: <Screen.ManagerDashboard />, owner: <Screen.OwnerDashboard /> },
   tasks: { employee: <Screen.TasksPage />, manager: <Screen.TeamTasksPage />, owner: <Screen.TeamTasksPage /> },
+  'unassigned-tasks': { manager: <Screen.UnassignedTasksPage />, owner: <Screen.UnassignedTasksPage /> },
   attendance: { employee: <Screen.AttendancePage />, manager: <Screen.TeamAttendancePage />, owner: <Screen.TeamAttendancePage /> },
   leaves: { employee: <Screen.LeavePage />, manager: <Screen.ManagerLeavePage />, owner: <Screen.ManagerLeavePage /> },
   eod: { employee: <Screen.EodListPage />, manager: <Screen.ManagerEodPage />, owner: <Screen.ManagerEodPage /> },

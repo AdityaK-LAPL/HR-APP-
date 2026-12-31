@@ -103,9 +103,7 @@ def _validate_upload(filename: str, content: bytes) -> None:
     for signature, extensions in _MAGIC_SIGNATURES.items():
         if content.startswith(signature):
             if extension not in extensions:
-                raise ValidationFailedError(
-                    "File content does not match its extension."
-                )
+                raise ValidationFailedError("File content does not match its extension.")
             return
     if is_webp:
         if extension != ".webp":
@@ -153,7 +151,7 @@ async def _check_write_access(
         return (
             entity.assigned_to == actor.id
             or entity.assigned_by == actor.id
-            or await in_scope(db, actor, entity.assigned_to)
+            or await in_scope(db, actor, entity.assigned_to or entity.assigned_by)
         )
     if entity_type == "eod_report":
         return entity.user_id == actor.id

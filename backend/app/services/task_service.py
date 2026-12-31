@@ -16,7 +16,7 @@ from app.core.errors import AuthorizationError, NotFoundError, ValidationFailedE
 from app.models.project import Project
 from app.models.task import Task, TaskHistory
 from app.schemas.principal import CurrentUser
-from app.schemas.task import TaskCreateRequest, TaskUpdateRequest
+from app.schemas.task import TaskBulkItem, TaskCreateRequest, TaskUpdateRequest
 from app.services.audit_service import record_audit_log
 from app.services.permission_service import (
     can_view_user,
@@ -67,61 +67,185 @@ async def _verify_project(db: AsyncSession, project_id: uuid.UUID) -> None:
         raise ValidationFailedError("project_id does not reference an active project.")
 
 
-async def create_task(db: AsyncSession, *, actor: CurrentUser, payload: TaskCreateRequest) -> Task:
+async def _can_manage(db: AsyncSession, actor: CurrentUser, task: Task) -> bool:
+    """Owner; the manager who gave the task; a manager above the assignee (or, while nobody is
+    assigned yet, above the manager who listed it)."""
+    if actor.role == "owner":
+        return True
+    if actor.role != "manager":
+        return False
+    if task.assigned_by == actor.id:
+        return True
+    return await in_scope(db, actor, task.assigned_to or task.assigned_by)
+
+
+async def _create_rows(
+    db: AsyncSession, *, actor: CurrentUser, item: TaskBulkItem, project_ok: set[uuid.UUID]
+) -> list[Task]:
+    """One task for any number of employees: one row each (sharing a group id when several), or a
+    single unassigned row when nobody is named yet."""
     if actor.role == "employee":
         raise AuthorizationError("Employees cannot create tasks.")
 
-    assignee = await _get_active_user(db, payload.assigned_to)
-    if not await _can_assign(db, actor, assignee):
-        raise AuthorizationError("You do not have permission to assign a task to this user.")
+    if item.project_id is not None and item.project_id not in project_ok:
+        await _verify_project(db, item.project_id)
+        project_ok.add(item.project_id)
 
-    if payload.project_id is not None:
-        await _verify_project(db, payload.project_id)
+    assignees: list[uuid.UUID | None] = []
+    for user_id in item.assignee_ids:
+        user = await _get_active_user(db, user_id)
+        if not await _can_assign(db, actor, user):
+            raise AuthorizationError(f"You do not have permission to assign a task to {user.name}.")
+        assignees.append(user_id)
+    if not assignees:
+        assignees = [None]
 
-    task = Task(
+    group_id = uuid.uuid4() if len(assignees) > 1 else None
+    rows: list[Task] = []
+    for assignee in assignees:
+        task = Task(
+            title=item.title,
+            description=item.description,
+            project_id=item.project_id,
+            assigned_to=assignee,
+            task_group_id=group_id,
+            assigned_by=actor.id,
+            priority=item.priority,
+            task_date=item.task_date,
+            due_date=item.due_date,
+        )
+        db.add(task)
+        rows.append(task)
+    await db.flush()
+
+    for task in rows:
+        await record_audit_log(
+            db,
+            actor_user_id=actor.id,
+            action="task.created",
+            entity_type="task",
+            entity_id=task.id,
+            new_value={
+                "title": task.title,
+                "assigned_to": str(task.assigned_to) if task.assigned_to else None,
+                "priority": task.priority,
+            },
+        )
+    await db.flush()
+    return rows
+
+
+async def create_task(db: AsyncSession, *, actor: CurrentUser, payload: TaskCreateRequest) -> Task:
+    item = TaskBulkItem(
         title=payload.title,
         description=payload.description,
         project_id=payload.project_id,
-        assigned_to=payload.assigned_to,
-        assigned_by=actor.id,
+        assignee_ids=[payload.assigned_to] if payload.assigned_to else [],
         priority=payload.priority,
         task_date=payload.task_date,
         due_date=payload.due_date,
     )
-    db.add(task)
-    await db.flush()
+    rows = await _create_rows(db, actor=actor, item=item, project_ok=set())
+    return rows[0]
 
-    await record_audit_log(
-        db,
-        actor_user_id=actor.id,
-        action="task.created",
-        entity_type="task",
-        entity_id=task.id,
-        new_value={
-            "title": task.title,
-            "assigned_to": str(task.assigned_to),
-            "priority": task.priority,
-        },
-    )
+
+async def create_tasks_bulk(
+    db: AsyncSession, *, actor: CurrentUser, items: list[TaskBulkItem]
+) -> list[Task]:
+    """Several tasks at once, all or nothing (the request is one transaction)."""
+    project_ok: set[uuid.UUID] = set()
+    created: list[Task] = []
+    for item in items:
+        created.extend(await _create_rows(db, actor=actor, item=item, project_ok=project_ok))
+    return created
+
+
+async def assign_task(
+    db: AsyncSession, *, actor: CurrentUser, task_id: uuid.UUID, assignee_ids: list[uuid.UUID]
+) -> list[Task]:
+    """Give a task to employees. An unassigned task is taken by the first person (the rest get
+    their own copy in the same group); on an assigned task the people not already on it are
+    added. Returns the task's rows that were created or filled in."""
+    task = (await db.execute(select(Task).where(Task.id == task_id))).scalar_one_or_none()
+    if task is None:
+        raise NotFoundError("Task not found.")
+    if not await _can_manage(db, actor, task):
+        raise AuthorizationError("You do not have permission to assign this task.")
+
+    group_id = task.task_group_id
+    already: set[uuid.UUID] = {task.assigned_to} if task.assigned_to else set()
+    if group_id is not None:
+        siblings = (
+            await db.execute(select(Task.assigned_to).where(Task.task_group_id == group_id))
+        ).all()
+        already.update(row[0] for row in siblings if row[0] is not None)
+
+    new_people: list[uuid.UUID] = []
+    for user_id in assignee_ids:
+        if user_id in already or user_id in new_people:
+            continue
+        user = await _get_active_user(db, user_id)
+        if not await _can_assign(db, actor, user):
+            raise AuthorizationError(f"You do not have permission to assign a task to {user.name}.")
+        new_people.append(user_id)
+    if not new_people:
+        raise ValidationFailedError("Everyone chosen is already on this task.")
+
+    touched: list[Task] = []
+    people = list(new_people)
+    if task.assigned_to is None:
+        first = people.pop(0)
+        task.assigned_to = first
+        db.add(TaskHistory(task_id=task.id, changed_by=actor.id, field_changed="assigned_to",
+                           old_value=None, new_value=str(first)))  # fmt: skip
+        touched.append(task)
+    if len(already) + len(new_people) > 1:  # it is now shared: tie the rows together
+        group_id = group_id or uuid.uuid4()
+        task.task_group_id = group_id
+    for user_id in people:
+        copy = Task(
+            title=task.title,
+            description=task.description,
+            project_id=task.project_id,
+            assigned_to=user_id,
+            task_group_id=group_id,
+            assigned_by=task.assigned_by,
+            priority=task.priority,
+            task_date=task.task_date,
+            due_date=task.due_date,
+        )
+        db.add(copy)
+        touched.append(copy)
     await db.flush()
-    return task
+    for row in touched:
+        await record_audit_log(
+            db,
+            actor_user_id=actor.id,
+            action="task.assigned",
+            entity_type="task",
+            entity_id=row.id,
+            new_value={"assigned_to": str(row.assigned_to), "title": row.title},
+        )
+    await db.flush()
+    return touched
 
 
 def _task_visible(actor: CurrentUser, task: Task) -> bool:
-    return (
-        actor.role == "owner"
-        or task.assigned_to == actor.id
-        or task.assigned_by == actor.id
-    )
+    return actor.role == "owner" or task.assigned_to == actor.id or task.assigned_by == actor.id
 
 
 async def get_task(db: AsyncSession, *, actor: CurrentUser, task_id: uuid.UUID) -> Task:
     task = (await db.execute(select(Task).where(Task.id == task_id))).scalar_one_or_none()
     if task is None:
         raise NotFoundError("Task not found.")
-    if not _task_visible(actor, task) and not await can_view_user(
-        db, actor, task.assigned_to, "reports"
-    ):
+    if _task_visible(actor, task):
+        return task
+    if task.assigned_to is None:
+        # unassigned: only the manager who listed it and the managers above them (RLS agrees)
+        if actor.role == "manager" and await in_scope(db, actor, task.assigned_by):
+            return task
+        raise AuthorizationError("You do not have permission to view this task.")
+    if not await can_view_user(db, actor, task.assigned_to, "reports"):
         raise AuthorizationError("You do not have permission to view this task.")
     return task
 
@@ -136,18 +260,30 @@ async def list_tasks(
     task_date: date | None,
     page: int,
     page_size: int,
+    unassigned: bool | None = None,
+    group_id: uuid.UUID | None = None,
 ) -> tuple[list[Task], int]:
     stmt = select(Task)
 
     if actor.role == "manager":
+        # (row-level security narrows unassigned tasks to the manager who listed them and those
+        # above; this only keeps the query from excluding them first)
         stmt = stmt.where(
-            Task.assigned_to.in_(visible_user_ids("reports")) | (Task.assigned_by == actor.id)
+            Task.assigned_to.in_(visible_user_ids("reports"))
+            | (Task.assigned_by == actor.id)
+            | (Task.assigned_to.is_(None) & Task.assigned_by.in_(visible_user_ids("reports")))
         )
     elif actor.role != "owner":
         stmt = stmt.where(Task.assigned_to == actor.id)
 
     if assigned_to is not None:
         stmt = stmt.where(Task.assigned_to == assigned_to)
+    if unassigned is True:
+        stmt = stmt.where(Task.assigned_to.is_(None))
+    elif unassigned is False:
+        stmt = stmt.where(Task.assigned_to.is_not(None))
+    if group_id is not None:
+        stmt = stmt.where(Task.task_group_id == group_id)
     if project_id is not None:
         stmt = stmt.where(Task.project_id == project_id)
     if status is not None:
@@ -162,6 +298,58 @@ async def list_tasks(
     return list(tasks), total
 
 
+def _apply_changes(
+    task: Task, payload: TaskUpdateRequest
+) -> list[tuple[str, str | None, str | None]]:
+    """Set the plain fields the payload names; returns (field, old, new) for those that changed."""
+    changes: list[tuple[str, str | None, str | None]] = []
+    for field in ("title", "description", "priority", "status", "task_date", "due_date"):
+        new_value = getattr(payload, field)
+        if new_value is not None:
+            old_value = getattr(task, field)
+            if old_value != new_value:
+                old_str = str(old_value) if old_value is not None else None
+                changes.append((field, old_str, str(new_value)))
+                setattr(task, field, new_value)
+    return changes
+
+
+async def _record_changes(
+    db: AsyncSession,
+    actor: CurrentUser,
+    task: Task,
+    changes: list[tuple[str, str | None, str | None]],
+) -> None:
+    for field_changed, old_value, new_value in changes:
+        db.add(
+            TaskHistory(
+                task_id=task.id,
+                changed_by=actor.id,
+                field_changed=field_changed,
+                old_value=old_value,
+                new_value=new_value,
+            )
+        )
+    if any(field == "assigned_to" for field, _, _ in changes):
+        await record_audit_log(
+            db,
+            actor_user_id=actor.id,
+            action="task.reassigned",
+            entity_type="task",
+            entity_id=task.id,
+            new_value={"assigned_to": str(task.assigned_to)},
+        )
+    if any(field == "status" for field, _, _ in changes):
+        await record_audit_log(
+            db,
+            actor_user_id=actor.id,
+            action="task.status_changed",
+            entity_type="task",
+            entity_id=task.id,
+            new_value={"status": task.status},
+        )
+
+
 async def update_task(
     db: AsyncSession, *, actor: CurrentUser, task_id: uuid.UUID, payload: TaskUpdateRequest
 ) -> Task:
@@ -169,10 +357,7 @@ async def update_task(
     if task is None:
         raise NotFoundError("Task not found.")
 
-    manager_in_scope = actor.role == "manager" and (
-        task.assigned_by == actor.id or await in_scope(db, actor, task.assigned_to)
-    )
-    can_manage = actor.role == "owner" or manager_in_scope
+    can_manage = await _can_manage(db, actor, task)
     is_assignee = task.assigned_to == actor.id
 
     if not can_manage and not is_assignee:
@@ -184,6 +369,8 @@ async def update_task(
         )
         if other_fields_set:
             raise AuthorizationError("You may only update the status of a task assigned to you.")
+        if payload.apply_to_group:
+            raise AuthorizationError("Only a manager can change a task for everyone on it.")
 
     changes: list[tuple[str, str | None, str | None]] = []
 
@@ -191,7 +378,8 @@ async def update_task(
         new_assignee = await _get_active_user(db, payload.assigned_to)
         if not await _can_assign(db, actor, new_assignee):
             raise AuthorizationError("You do not have permission to assign a task to this user.")
-        changes.append(("assigned_to", str(task.assigned_to), str(payload.assigned_to)))
+        old_assignee = str(task.assigned_to) if task.assigned_to else None
+        changes.append(("assigned_to", old_assignee, str(payload.assigned_to)))
         task.assigned_to = payload.assigned_to
 
     if payload.project_id is not None and payload.project_id != task.project_id:
@@ -200,48 +388,35 @@ async def update_task(
         changes.append(("project_id", old_project_id, str(payload.project_id)))
         task.project_id = payload.project_id
 
-    for field in ("title", "description", "priority", "status", "task_date", "due_date"):
-        new_value = getattr(payload, field)
-        if new_value is not None:
-            old_value = getattr(task, field)
-            if old_value != new_value:
-                old_str = str(old_value) if old_value is not None else None
-                changes.append((field, old_str, str(new_value)))
-                setattr(task, field, new_value)
-
+    changes.extend(_apply_changes(task, payload))
     await db.flush()
+    await _record_changes(db, actor, task, changes)
 
-    for field_changed, old_value, new_value in changes:
-        db.add(
-            TaskHistory(
-                task_id=task.id,
-                changed_by=actor.id,
-                field_changed=field_changed,
-                old_value=old_value,
-                new_value=new_value,
+    if payload.apply_to_group and task.task_group_id is not None:
+        # the same plain-field change for the others given this task together (only those the
+        # caller manages; rows they cannot see are not reachable anyway)
+        group_payload = payload.model_copy(update={"assigned_to": None, "project_id": None})
+        siblings = (
+            (
+                await db.execute(
+                    select(Task).where(Task.task_group_id == task.task_group_id, Task.id != task.id)
+                )
             )
+            .scalars()
+            .all()
         )
-
-    reassigned = any(field == "assigned_to" for field, _, _ in changes)
-    status_changed = any(field == "status" for field, _, _ in changes)
-    if reassigned:
-        await record_audit_log(
-            db,
-            actor_user_id=actor.id,
-            action="task.reassigned",
-            entity_type="task",
-            entity_id=task.id,
-            new_value={"assigned_to": str(task.assigned_to)},
-        )
-    if status_changed:
-        await record_audit_log(
-            db,
-            actor_user_id=actor.id,
-            action="task.status_changed",
-            entity_type="task",
-            entity_id=task.id,
-            new_value={"status": task.status},
-        )
+        for sibling in siblings:
+            if not await _can_manage(db, actor, sibling):
+                continue
+            sibling_changes = _apply_changes(sibling, group_payload)
+            if payload.project_id is not None and payload.project_id != sibling.project_id:
+                sibling_changes.append(
+                    ("project_id", str(sibling.project_id) if sibling.project_id else None,
+                     str(payload.project_id))
+                )  # fmt: skip
+                sibling.project_id = payload.project_id
+            await db.flush()
+            await _record_changes(db, actor, sibling, sibling_changes)
 
     await db.flush()
     return task

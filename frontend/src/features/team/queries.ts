@@ -103,6 +103,8 @@ export function countOf(rows: readonly StatusCount[] | undefined, ...statuses: s
 export interface PersonOption {
   value: string
   label: string
+  /** Extra text a search box matches (the employee ID), not shown. */
+  search?: string
 }
 
 export const personLabel = (person: Pick<Person, 'name' | 'designation'>, suffix = '') =>
@@ -115,6 +117,7 @@ export function useVisiblePeopleOptions() {
   const options: PersonOption[] = (query.data?.items ?? []).map((person) => ({
     value: person.id,
     label: personLabel(person, person.id === user?.id ? ' (you)' : ''),
+    search: person.employee_code,
   }))
   return { options, people: query.data?.items ?? [], query }
 }
@@ -133,13 +136,13 @@ export function useTeamOptions() {
     const people = new Map<string, PersonOption>()
     if (user.role === 'owner') {
       for (const person of everyone.data?.items ?? []) {
-        people.set(person.id, { value: person.id, label: personLabel(person, person.id === user.id ? ' (you)' : '') })
+        people.set(person.id, { value: person.id, label: personLabel(person, person.id === user.id ? ' (you)' : ''), search: person.employee_code })
       }
       return [...people.values()]
     }
-    people.set(user.id, { value: user.id, label: personLabel(user, ' (you)') })
+    people.set(user.id, { value: user.id, label: personLabel(user, ' (you)'), search: user.employee_code })
     for (const person of subtree.people) {
-      if (person.is_active) people.set(person.id, { value: person.id, label: personLabel(person) })
+      if (person.is_active) people.set(person.id, { value: person.id, label: personLabel(person), search: person.employee_code })
     }
     return [...people.values()]
   }, [user, subtree.people, everyone.data])
@@ -158,9 +161,9 @@ export function useManagerOptions() {
   const options = useMemo(() => {
     if (!user) return []
     const people = new Map<string, PersonOption>()
-    people.set(user.id, { value: user.id, label: personLabel(user, ' (you)') })
+    people.set(user.id, { value: user.id, label: personLabel(user, ' (you)'), search: user.employee_code })
     const pool = user.role === 'owner' ? (managers.data?.items ?? []) : subtree.people.filter((person) => person.role === 'manager' && person.is_active)
-    for (const person of pool) if (!people.has(person.id)) people.set(person.id, { value: person.id, label: personLabel(person) })
+    for (const person of pool) if (!people.has(person.id)) people.set(person.id, { value: person.id, label: personLabel(person), search: person.employee_code })
     return [...people.values()]
   }, [user, managers.data, subtree.people])
   return { options, isLoading: user?.role === 'owner' ? managers.isLoading : subtree.isLoading }
@@ -182,7 +185,7 @@ export function useAssignableUsers() {
     if (user?.role === 'manager') {
       for (const person of managers.data?.items ?? []) {
         if (!people.has(person.id) && can('assign_tasks_to_manager', { type: 'user', id: person.id })) {
-          people.set(person.id, { value: person.id, label: personLabel(person) })
+          people.set(person.id, { value: person.id, label: personLabel(person), search: person.employee_code })
         }
       }
     }

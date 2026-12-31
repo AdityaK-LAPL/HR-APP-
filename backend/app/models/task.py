@@ -32,12 +32,15 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("projects.id", ondelete="RESTRICT"), index=True
     )
-    assigned_to: Mapped[uuid.UUID] = mapped_column(
+    # NULL = a task listed but not yet given to anyone (migration 0021).
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
+    # Shared by the per-person rows of one task given to several employees at once.
+    task_group_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True))
     assigned_by: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )

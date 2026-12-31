@@ -21,8 +21,9 @@ export interface ProjectFilters {
   page_size: number
 }
 
-export function useProjects(filters: ProjectFilters) {
+export function useProjects(filters: ProjectFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: projectKeys.list(filters),
     queryFn: ({ signal }) =>
       api.get<Schema<'ProjectListResponse'>>('/projects', { query: { ...filters }, signal }),

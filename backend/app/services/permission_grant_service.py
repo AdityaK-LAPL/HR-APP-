@@ -145,29 +145,35 @@ async def revoke_grant(db: AsyncSession, *, actor: CurrentUser, grant_id: uuid.U
 
 async def my_permissions(db: AsyncSession, *, actor: CurrentUser) -> dict:
     defaults = (
-        await db.execute(
-            select(RolePermission)
-            .where(RolePermission.role == actor.role)
-            .order_by(RolePermission.permission_key)
+        (
+            await db.execute(
+                select(RolePermission)
+                .where(RolePermission.role == actor.role)
+                .order_by(RolePermission.permission_key)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     now = datetime.now(UTC)
     grants = (
-        await db.execute(
-            select(PermissionGrant)
-            .where(
-                PermissionGrant.grantee_user_id == actor.id,
-                PermissionGrant.revoked_at.is_(None),
-                (PermissionGrant.expires_at.is_(None)) | (PermissionGrant.expires_at > now),
+        (
+            await db.execute(
+                select(PermissionGrant)
+                .where(
+                    PermissionGrant.grantee_user_id == actor.id,
+                    PermissionGrant.revoked_at.is_(None),
+                    (PermissionGrant.expires_at.is_(None)) | (PermissionGrant.expires_at > now),
+                )
+                .order_by(PermissionGrant.permission_key, PermissionGrant.created_at)
             )
-            .order_by(PermissionGrant.permission_key, PermissionGrant.created_at)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return {
         "role": actor.role,
         "unrestricted": actor.role == "owner",
-        "role_defaults": [
-            {"permission_key": d.permission_key, "allow": d.allow} for d in defaults
-        ],
+        "role_defaults": [{"permission_key": d.permission_key, "allow": d.allow} for d in defaults],
         "grants": list(grants),
     }
