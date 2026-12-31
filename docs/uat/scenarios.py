@@ -389,6 +389,25 @@ section("HR reports and Excel downloads", "Owner", [
 ])
 
 
+section("Shared and unassigned tasks", "Manager", [
+    ("UAT-TSK-01", "Manager", "Tasks", "Add one task for several people",
+     ["As Meera Manager open \"Team tasks\" > \"Add tasks\".", "Type a title, open \"Assign to\", search \"Ravi\", tick him, search \"UAT-EMP2\" (an employee ID) and tick Sunita, then \"Save task\"."],
+     ["The picker narrows as you type and finds people by name or ID.", "\"1 task added.\" - the list shows the task twice, once per person, each marked \"Shared\".", "Ravi and Sunita each see it in their own \"My tasks\"."]),
+    ("UAT-TSK-02", "Manager", "Tasks", "Add a whole list at once, some unassigned",
+     ["Click \"Add tasks\", fill Task 1, click \"Add another task\" and fill Task 2 and 3 (one with a due date).", "Leave the people empty and \"Save 3 tasks\"."],
+     ["One message says 3 tasks were added and 3 are unassigned.", "If one title is left empty nothing is saved and the row says what to fix."]),
+    ("UAT-TSK-03", "Manager", "Unassigned", "Unassigned tasks are private to the right people",
+     ["Open \"Unassigned tasks\" as Meera: the 3 tasks are there.", "Sign in as the Owner (and as Meera's own manager if there is one): they see them.", "Sign in as Bharat Manager (other branch) and as Ravi."],
+     ["Meera, the Owner and the managers above Meera see them; Bharat and every employee see nothing and cannot open the address.", "A task with no due date shows \"Not decided\"."]),
+    ("UAT-TSK-04", "Manager", "Unassigned", "Assign an unassigned task later",
+     ["On \"Unassigned tasks\" click \"Assign\" on a task, tick Ravi and Sunita, \"Assign\"."],
+     ["\"Task assigned to 2 people.\" The task leaves the unassigned list and appears for both employees; the task page shows \"Also given to\" the other person."]),
+    ("UAT-TSK-05", "Manager", "Tasks", "Decide completion for everyone",
+     ["Ravi marks his copy \"In progress\".", "Open the task as Meera, choose status Completed, tick \"Apply to everyone this task was given to\" and save."],
+     ["Ravi's status changes only on his own copy; Meera's save completes it for Sunita too. An employee never sees the tick-box."]),
+])
+
+
 section("Mobile, tablet, desktop and other cross-cutting checks", "Any", [
     ("UAT-DSK-01", "Any", "Desktop", "Desktop layout (1366 px or wider)",
      ["Sign in on a laptop browser (Chrome, Edge and Firefox).", "Open every item of your role's menu."],

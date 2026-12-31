@@ -95,7 +95,9 @@ async def _create_rows(
     for user_id in item.assignee_ids:
         user = await _get_active_user(db, user_id)
         if not await _can_assign(db, actor, user):
-            raise AuthorizationError(f"You do not have permission to assign a task to {user.name}.")
+            raise AuthorizationError(
+                "You do not have permission to assign a task to one of the people chosen."
+            )
         assignees.append(user_id)
     if not assignees:
         assignees = [None]
@@ -186,7 +188,9 @@ async def assign_task(
             continue
         user = await _get_active_user(db, user_id)
         if not await _can_assign(db, actor, user):
-            raise AuthorizationError(f"You do not have permission to assign a task to {user.name}.")
+            raise AuthorizationError(
+                "You do not have permission to assign a task to one of the people chosen."
+            )
         new_people.append(user_id)
     if not new_people:
         raise ValidationFailedError("Everyone chosen is already on this task.")

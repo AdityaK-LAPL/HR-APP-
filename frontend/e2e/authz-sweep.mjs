@@ -61,6 +61,8 @@ const OVERRIDES = {
   'POST /users/{user_id}/reset-password': { temporary_password: 'Hack#Temp#2026' },
   'PATCH /hierarchy/{user_id}/manager': { manager_id: users.OWN001.id },
   'POST /permissions/grants': { grantee_user_id: users.EMPA1.id, permission_key: 'view_manager_reports', scope_type: 'global', effect: 'allow' },
+  'POST /tasks': { title: 'Sweep task', assigned_to: users.EMPB1.id }, 'POST /tasks/bulk': { tasks: [{ title: 'Sweep task', assignee_ids: [users.EMPB1.id] }] },
+  'POST /tasks/{task_id}/assign': { assignee_ids: [users.EMPA1.id] },
   'PATCH /tasks/{task_id}': { title: 'Hijacked' }, 'PATCH /projects/{project_id}': { name: 'Hijacked' },
   'POST /projects/{project_id}/members': { user_id: users.EMPA1.id }, 'POST /leaves/{leave_id}/approve': {}, 'POST /leaves/{leave_id}/reject': { comments: 'no' },
   'POST /leaves/{leave_id}/cancel': {}, 'PATCH /customers/{customer_id}': { name: 'Hijacked' }, 'PATCH /machines/{machine_id}': { model_name: 'Hijacked' },

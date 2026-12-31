@@ -148,6 +148,8 @@ Full evaluation algorithm is in `permissions.md`.
 
 Index: `(assigned_to, task_date)`, `(project_id)`, `(status)`.
 
+**Migration 0021 additions to `tasks`:** `assigned_to` is nullable (NULL = listed but not yet given to anyone; then only the manager who listed it, the managers above that manager in `manager_hierarchy_closure` and the Owner can see or change it - written into the `tasks_*` and `task_history_select` policies). `task_group_id uuid` (nullable, partial index) is shared by the per-person rows of a task given to several employees at once; each row keeps its own `status`.
+
 ### `task_history`
 Append-only change log (who changed what, including reassignment) — separate from `audit_logs` because this feeds task-specific UI (e.g. "history" tab) directly.
 

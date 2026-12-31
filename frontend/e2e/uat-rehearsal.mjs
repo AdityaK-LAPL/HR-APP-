@@ -94,8 +94,8 @@ const waitText = (p, re, ms = 20000) => eventually(async () => re.test(await tex
     return want.every((x) => t.includes(x)) && !/Permissions|Audit/.test(t) ? true : `FAIL ${t}` })
   await m.check(A, 'UAT-MGR-03', 'My team lists only Meera, Ravi, Sunita', async () => { await go(p, '/users'); const t = await p.locator('main').innerText(); return /Ravi Engineer/.test(t) && /Sunita Technician/.test(t) && !/Imran Operator|Bharat Manager/.test(t) })
   await m.check(A, 'UAT-MGR-10', '"Assign to" offers only the manager\'s own branch (and herself)', async () => {
-    await go(p, '/tasks'); await p.getByRole('button', { name: 'Assign a task' }).first().click(); const sel = dlg(p, 'Assign a task').getByLabel(/assign to/i)
-    await pick(sel, /Ravi/); const o = (await sel.locator('option').allInnerTexts()).join('|'); await p.keyboard.press('Escape')
+    await go(p, '/tasks'); await p.getByRole('button', { name: 'Add tasks' }).first().click(); const d = dlg(p, 'Add tasks'); await d.getByText(/nobody yet \(unassigned\)/i).click()
+    await d.getByLabel(/Ravi/).waitFor(); const o = (await d.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.parentElement.innerText))).join('|'); await p.keyboard.press('Escape')
     return /Meera Manager \(you\)/.test(o) && /Sunita/.test(o) && !/Imran|Bharat/.test(o) ? true : `FAIL ${o}` })
   await m.check(A, 'UAT-FLT-01', 'a filter lives in the address; "No tasks match these filters"; Clear filters', async () => {
     await go(p, '/tasks?status=blocked'); await p.getByText('No tasks match these filters').waitFor(); const u = p.url()

@@ -17,7 +17,8 @@
     "e2e:ui": "node e2e/ui-audit.mjs",
     "e2e:authz": "node e2e/authz-sweep.mjs",
     "e2e:csp": "node e2e/csp-check.mjs",
-    "e2e:reports": "node e2e/reports-xlsx.mjs"
+    "e2e:reports": "node e2e/reports-xlsx.mjs",
+    "e2e:tasks": "node e2e/tasks-shared.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
