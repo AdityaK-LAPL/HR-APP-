@@ -414,6 +414,12 @@ section("Shared and unassigned tasks", "Manager", [
     ("UAT-TSK-08", "Manager", "Tasks", "Give one person several different tasks at once",
      ["Open Ravi's page > \"Assign a task\". Add three tasks: one \"Belongs to\" a project, one to a service call, one to nothing in particular. Save."],
      ["All three are created together; each shows under the right project / call, and Ravi has all three."]),
+    ("UAT-TSK-09", "Employee", "Service report", "A service report becomes the EOD entry",
+     ["As Ravi (assigned to SC-2001) open the call > \"Submit report\" and fill the work performed and result.", "Open \"My EOD report\"."],
+     ["A new EOD entry for today already exists with the same work, marked as written from the service report (with a link to the call); Ravi did not have to write it twice."]),
+    ("UAT-TSK-10", "Manager", "Timeline", "The project and service call timeline",
+     ["Open the project \"Line 3 upgrade\" and scroll to \"Timeline\".", "Open service call SC-2001 and look at its Timeline."],
+     ["Entries are grouped by date, newest first: tasks added (and for whom), status changes, EOD entries, and for a call the assignments, visits and reports.", "If some people involved are outside Meera's team, a note says how many tasks / EOD entries are not shown; the Owner sees everything."]),
 ])
 
 

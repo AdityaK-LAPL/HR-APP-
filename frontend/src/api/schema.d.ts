@@ -507,6 +507,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Timeline
+         * @description Dated story of the project: tasks, who they went to, status changes, the EOD entries.
+         */
+        get: operations["project_timeline_api_v1_projects__project_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leaves": {
         parameters: {
             query?: never;
@@ -1004,6 +1024,26 @@ export interface paths {
         put?: never;
         /** Review Report */
         post: operations["review_report_api_v1_service_reports__report_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-calls/{service_call_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Service Call Timeline
+         * @description Dated story of the call: assignments, visits, reports, its tasks and their EOD entries.
+         */
+        get: operations["service_call_timeline_api_v1_service_calls__service_call_id__timeline_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1897,6 +1937,10 @@ export interface components {
             project_id: string | null;
             /** Task Id */
             task_id: string | null;
+            /** Service Call Id */
+            service_call_id: string | null;
+            /** Service Report Id */
+            service_report_id: string | null;
             /** Work Completed */
             work_completed: string | null;
             /** Work Remaining */
@@ -3161,6 +3205,48 @@ export interface components {
             due_date?: string | null;
             /** Apply To Group */
             apply_to_group?: boolean | null;
+        };
+        /** TimelineEvent */
+        TimelineEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** User Id */
+            user_id: string | null;
+            /** Text */
+            text: string;
+            /** Task Id */
+            task_id?: string | null;
+            /** Task Title */
+            task_title?: string | null;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Field */
+            field?: string | null;
+            /** Old Value */
+            old_value?: string | null;
+            /** New Value */
+            new_value?: string | null;
+            /**
+             * People
+             * @default []
+             */
+            people: string[];
+        };
+        /** TimelineResponse */
+        TimelineResponse: {
+            /** Events */
+            events: components["schemas"]["TimelineEvent"][];
+            /** Truncated */
+            truncated: boolean;
+            /** Hidden Tasks */
+            hidden_tasks: number;
+            /** Hidden Eods */
+            hidden_eods: number;
         };
         /** TypeCount */
         TypeCount: {
@@ -5746,6 +5832,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not authenticated / session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Visible but not permitted, or bad CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or outside the caller's visibility */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request (see error.details) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    project_timeline_api_v1_projects__project_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
             };
             /** @description Not authenticated / session expired */
             401: {
@@ -8455,6 +8608,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceReportResponse"];
+                };
+            };
+            /** @description Not authenticated / session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Visible but not permitted, or bad CSRF */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found, or outside the caller's visibility */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid request (see error.details) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    service_call_timeline_api_v1_service_calls__service_call_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
                 };
             };
             /** @description Not authenticated / session expired */

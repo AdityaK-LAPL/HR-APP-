@@ -152,6 +152,8 @@ Index: `(assigned_to, task_date)`, `(project_id)`, `(status)`.
 
 **Migration 0022:** `tasks.service_call_id uuid` (FK `service_calls`, partial index) with `CHECK (project_id IS NULL OR service_call_id IS NULL)` - a task belongs to a project or a service call, not both. No policy change.
 
+**Migration 0023:** `eod_reports.service_call_id` and `eod_reports.service_report_id` (both nullable FKs; the second is unique where set - one EOD entry per service report), plus partial indexes on `service_call_id` and `task_id`. No policy change.
+
 ### `task_history`
 Append-only change log (who changed what, including reassignment) — separate from `audit_logs` because this feeds task-specific UI (e.g. "history" tab) directly.
 

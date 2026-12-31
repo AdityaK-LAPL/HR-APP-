@@ -1,6 +1,6 @@
 # UAT scenarios
 
-131 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
+133 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
 
 **Order:** run the *Owner* scenarios first (UAT-OWN-01 to 05 create the people everybody else uses), then Manager, then Employee, then the cross-cutting checks. Scenarios that need another scenario's result say so in their steps.
 
@@ -151,6 +151,8 @@ Result values: **Pass**, **Fail**, **Blocked** (could not run), **N/A**. Write w
 | UAT-TSK-06 | Manager | Projects | **Add several tasks to a project at once, each with its own people**<br>1. Open the project "Line 3 upgrade" > "Add tasks".<br>2. Add Task 1 for Ravi, "Add another task" and add Task 2 for Sunita, then "Save 2 tasks". | - The project page lists the tasks under their status (Not started ...). Ravi and Sunita can open the project without anyone adding them as members, and see their task in their own task list. |  |  |  |
 | UAT-TSK-07 | Manager | Service calls | **Tasks inside a service call**<br>1. Open service call SC-2001 > "Add tasks", add two tasks for Ravi, save. | - The call page shows the tasks by status; Ravi is now on the call (no separate "Assign someone" needed) and sees the tasks in his own list. |  |  |  |
 | UAT-TSK-08 | Manager | Tasks | **Give one person several different tasks at once**<br>1. Open Ravi's page > "Assign a task". Add three tasks: one "Belongs to" a project, one to a service call, one to nothing in particular. Save. | - All three are created together; each shows under the right project / call, and Ravi has all three. |  |  |  |
+| UAT-TSK-09 | Employee | Service report | **A service report becomes the EOD entry**<br>1. As Ravi (assigned to SC-2001) open the call > "Submit report" and fill the work performed and result.<br>2. Open "My EOD report". | - A new EOD entry for today already exists with the same work, marked as written from the service report (with a link to the call); Ravi did not have to write it twice. |  |  |  |
+| UAT-TSK-10 | Manager | Timeline | **The project and service call timeline**<br>1. Open the project "Line 3 upgrade" and scroll to "Timeline".<br>2. Open service call SC-2001 and look at its Timeline. | - Entries are grouped by date, newest first: tasks added (and for whom), status changes, EOD entries, and for a call the assignments, visits and reports.<br>- If some people involved are outside Meera's team, a note says how many tasks / EOD entries are not shown; the Owner sees everything. |  |  |  |
 
 ## Mobile, tablet, desktop and other cross-cutting checks
 

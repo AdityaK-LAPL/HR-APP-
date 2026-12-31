@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useAuth } from '@/features/auth/authContext'
 import { LinkedTasksPanel } from '@/features/tasks/LinkedTasksPanel'
+import { TimelinePanel } from '@/features/timeline/TimelinePanel'
 import { useCan } from '@/features/permissions/usePermissions'
 import { usePeople } from '@/features/people/usePeople'
 import { formatDate } from '@/lib/dates'
@@ -151,6 +152,7 @@ export function ProjectDetailPage() {
             </QueryBoundary>
           </Section>
           <LinkedTasksPanel link={{ kind: 'project', id: data.id, label: data.name }} canAdd={data.is_active && (isOwner || isManager)} />
+          <TimelinePanel kind="project" id={data.id} />
           <AttachmentsPanel entityType="project" entityId={data.id} canUpload={canEdit} title="Project files" />
           {canEdit && <ProjectFormDialog open={editing} onClose={() => setEditing(false)} project={data} />}
           {canMembers && (

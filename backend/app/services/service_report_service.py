@@ -11,7 +11,9 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.company_time import company_tz
 from app.core.errors import AuthorizationError, NotFoundError
+from app.models.eod import EodReport
 from app.models.service import ServiceReport
 from app.schemas.principal import CurrentUser
 from app.schemas.service import ServiceReportCreateRequest
@@ -49,6 +51,7 @@ async def submit_report(
     )
     db.add(report)
     await db.flush()
+    await _write_eod_entry(db, call_code=call.service_call_code, report=report)
 
     await record_audit_log(
         db,
@@ -60,6 +63,48 @@ async def submit_report(
     )
     await db.flush()
     return report
+
+
+def _join(*parts: tuple[str, str | None]) -> str | None:
+    lines = [f"{label}: {text}" for label, text in parts if text and text.strip()]
+    return "\n".join(lines) or None
+
+
+async def _write_eod_entry(db: AsyncSession, *, call_code: str, report: ServiceReport) -> None:
+    """The same work, written once: the employee's EOD entry for the day the report is dated."""
+    day = report.report_datetime.astimezone(company_tz()).date()
+    db.add(
+        EodReport(
+            user_id=report.employee_id,
+            report_date=day,
+            service_call_id=report.service_call_id,
+            service_report_id=report.id,
+            work_completed=_join(
+                ("Work performed", report.work_performed),
+                ("Action taken", report.action_taken),
+                ("Result", report.result),
+            ),
+            work_remaining=report.pending_work,
+            issues=_join(
+                ("Problem found", report.problem_found), ("Root cause", report.root_cause)
+            ),
+            notes="\n".join(
+                [f"Written from the service report on call {call_code}."]
+                + [
+                    line
+                    for line in (
+                        _join(
+                            ("Parts used", report.parts_used),
+                            ("Recommendations", report.recommendations),
+                            ("Comments", report.employee_comments),
+                        ),
+                    )
+                    if line
+                ]
+            ),
+        )
+    )
+    await db.flush()
 
 
 async def _can_view_report(db: AsyncSession, actor: CurrentUser, report: ServiceReport) -> bool:

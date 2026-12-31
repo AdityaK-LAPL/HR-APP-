@@ -65,6 +65,33 @@ await m.check('Linked', 'MGRA', 'a service call task assigns the person to the c
 await m.check('Linked', 'MGRB', 'another branch cannot put a task on the call', async () => [403, 404, 422].includes((await MGRB.post('/tasks/bulk', { tasks: [{ title: 'Sneaky', service_call_id: callId }] })).status))
 await m.check('Linked', 'MGRA', 'a task cannot belong to a project and a call', async () => (await MGRA.post('/tasks/bulk', { tasks: [{ title: 'Both', project_id: projectId, service_call_id: callId }] })).status === 422)
 
+// ---- stage 3: service report -> EOD, timelines
+await m.check('Timeline', 'EMPA1', 'a service report also writes the EOD entry, once', async () => {
+  const r = await EMPA1.post(`/service-calls/${callId}/report`, { work_performed: 'Replaced bearings', result: 'Vibration gone', pending_work: 'Re-check' })
+  const eods = (await EMPA1.get('/eod')).body.items.filter((e) => e.service_call_id === callId)
+  return r.status === 201 && eods.length === 1 && eods[0].service_report_id === r.body.id && /Replaced bearings/.test(eods[0].work_completed) || `FAIL ${r.status}/${eods.length}`
+})
+await m.check('Timeline', 'MGRA', 'the service call timeline lists the report, EOD entry and task', async () => {
+  const t = (await MGRA.get(`/service-calls/${callId}/timeline`)).body
+  const kinds = new Set(t.events.map((e) => e.kind))
+  return ['created', 'assigned', 'service_report', 'eod', 'task_created'].every((k) => kinds.has(k)) || `FAIL ${[...kinds]}`
+})
+await m.check('Timeline', 'MGRA', 'the project timeline lists its tasks', async () => {
+  const t = (await MGRA.get(`/projects/${projectId}/timeline`)).body
+  return t.events.some((e) => e.kind === 'task_created' && e.task_title === 'Project job') && t.hidden_tasks === 0 || `FAIL ${JSON.stringify(t).slice(0, 200)}`
+})
+await m.check('Timeline', 'MGRB', 'another branch cannot read either timeline', async () => {
+  const a = await MGRB.get(`/projects/${projectId}/timeline`)
+  const b = await MGRB.get(`/service-calls/${callId}/timeline`)
+  return [403, 404].includes(a.status) && [403, 404].includes(b.status) || `FAIL ${a.status}/${b.status}`
+})
+await m.check('Timeline', 'OWN001', 'hidden counts show for a manager and not for the Owner', async () => {
+  await owner.post('/tasks/bulk', { tasks: [{ title: 'Branch B job', project_id: projectId, assignee_ids: [users.EMPB1.id] }] })
+  const mine = (await MGRA.get(`/projects/${projectId}/timeline`)).body
+  const all = (await owner.get(`/projects/${projectId}/timeline`)).body
+  return mine.hidden_tasks === 1 && !JSON.stringify(mine).includes('Branch B job') && all.hidden_tasks === 0 || `FAIL ${mine.hidden_tasks}/${all.hidden_tasks}`
+})
+
 const browser = await launch()
 const sign = async (code) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' }); ctx.setDefaultTimeout(45000)
@@ -133,6 +160,15 @@ const text = (p) => p.locator('main').innerText()
     await d.getByLabel(/^Title/).nth(1).fill('UI project task B')
     await d.getByRole('button', { name: 'Save 2 tasks' }).click()
     return eventually(async () => (await text(p)).includes('UI project task A') && (await text(p)).includes('UI project task B'))
+  })
+  await m.check('Screens', 'MGRA', 'the project and service call pages show a timeline', async () => {
+    await p.goto(`${BASE}/projects/${projectId}`)
+    await p.getByRole('heading', { name: 'Timeline' }).waitFor()
+    const ok1 = await eventually(async () => /added task/.test(await text(p)) && /Some entries are not shown: 1 task/.test(await text(p)))
+    await p.goto(`${BASE}/service/${callId}`)
+    await p.getByRole('heading', { name: 'Timeline' }).waitFor()
+    const ok2 = await eventually(async () => /submitted a service report: Replaced bearings/.test(await text(p)))
+    return ok1 && ok2 || `FAIL ${ok1}/${ok2}`
   })
   await m.check('Screens', 'MGRA', 'the service call page shows its tasks', async () => {
     await p.goto(`${BASE}/service/${callId}`)

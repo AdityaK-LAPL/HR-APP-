@@ -16,7 +16,8 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectUpdateRequest,
 )
-from app.services import project_service
+from app.schemas.timeline import TimelineResponse
+from app.services import project_service, timeline_service
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -118,3 +119,13 @@ async def remove_member(
     await project_service.remove_member(
         db, actor=current_user, project_id=project_id, user_id=user_id
     )
+
+
+@router.get("/{project_id}/timeline", response_model=TimelineResponse)
+async def project_timeline(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+) -> TimelineResponse:
+    """Dated story of the project: tasks, who they went to, status changes, the EOD entries."""
+    return await timeline_service.project_timeline(db, actor=current_user, project_id=project_id)

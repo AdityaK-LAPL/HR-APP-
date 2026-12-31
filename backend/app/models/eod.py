@@ -33,6 +33,13 @@ class EodReport(Base, UUIDPrimaryKeyMixin):
     task_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="RESTRICT")
     )
+    # Set when the entry was written from a service report (migration 0023).
+    service_call_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("service_calls.id", ondelete="RESTRICT")
+    )
+    service_report_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("service_reports.id", ondelete="RESTRICT")
+    )
     work_completed: Mapped[str | None] = mapped_column(Text)
     work_remaining: Mapped[str | None] = mapped_column(Text)
     issues: Mapped[str | None] = mapped_column(Text)

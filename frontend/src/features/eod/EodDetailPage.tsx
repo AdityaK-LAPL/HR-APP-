@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { QueryBoundary } from '@/components/data/QueryBoundary'
 import { Alert } from '@/components/ui/Alert'
 import { BackLink } from '@/components/ui/BackLink'
@@ -34,7 +34,15 @@ export function EodDetailPage() {
             title={`EOD report · ${formatDate(report.report_date)}`}
             description={`${report.user_id === user?.id ? '' : `${nameOf(report.user_id, '…')} · `}Submitted ${formatDateTime(report.submitted_at)}${project.data ? ` · ${project.data.name}` : ''}`}
           />
-          <Alert tone="info">Submitted reports are a permanent record and cannot be edited.</Alert>
+          <Alert tone="info">
+            Submitted reports are a permanent record and cannot be edited.
+            {report.service_call_id && (
+              <>
+                {' '}
+                This entry was written from a service report - <Link className="inline-link" to={`/service/${report.service_call_id}`}>open the service call</Link>.
+              </>
+            )}
+          </Alert>
           <div style={{ height: 16 }} />
           <Block title="Work completed" text={report.work_completed} />
           <Block title="Work remaining" text={report.work_remaining} />
