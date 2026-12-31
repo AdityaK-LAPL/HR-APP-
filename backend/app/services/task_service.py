@@ -17,6 +17,7 @@ from app.models.project import Project
 from app.models.task import Task, TaskHistory
 from app.schemas.principal import CurrentUser
 from app.schemas.task import TaskBulkItem, TaskCreateRequest, TaskUpdateRequest
+from app.services import project_service, service_call_service
 from app.services.audit_service import record_audit_log
 from app.services.permission_service import (
     can_view_user,
@@ -30,6 +31,7 @@ TRACKED_FIELDS = (
     "title",
     "description",
     "project_id",
+    "service_call_id",
     "assigned_to",
     "priority",
     "status",
@@ -67,6 +69,36 @@ async def _verify_project(db: AsyncSession, project_id: uuid.UUID) -> None:
         raise ValidationFailedError("project_id does not reference an active project.")
 
 
+async def _verify_service_call(
+    db: AsyncSession, actor: CurrentUser, service_call_id: uuid.UUID
+) -> None:
+    try:
+        call = await service_call_service.fetch_call(db, service_call_id)
+    except NotFoundError:
+        raise ValidationFailedError("service_call_id does not reference a service call.") from None
+    if not await service_call_service.can_assign_to_call(db, actor, call):
+        raise AuthorizationError("You do not have permission to add tasks to this service call.")
+
+
+async def _link_people(
+    db: AsyncSession,
+    actor: CurrentUser,
+    project_id: uuid.UUID | None,
+    service_call_id: uuid.UUID | None,
+    people: list[uuid.UUID],
+) -> None:
+    """Assign once: giving someone a project / service call task also makes them part of it."""
+    if not people:
+        return
+    if project_id is not None:
+        await project_service.ensure_members(
+            db, actor=actor, project_id=project_id, user_ids=people
+        )
+    if service_call_id is not None:
+        call = await service_call_service.fetch_call(db, service_call_id)
+        await service_call_service.ensure_assigned(db, actor=actor, call=call, employee_ids=people)
+
+
 async def _can_manage(db: AsyncSession, actor: CurrentUser, task: Task) -> bool:
     """Owner; the manager who gave the task; a manager above the assignee (or, while nobody is
     assigned yet, above the manager who listed it)."""
@@ -80,7 +112,12 @@ async def _can_manage(db: AsyncSession, actor: CurrentUser, task: Task) -> bool:
 
 
 async def _create_rows(
-    db: AsyncSession, *, actor: CurrentUser, item: TaskBulkItem, project_ok: set[uuid.UUID]
+    db: AsyncSession,
+    *,
+    actor: CurrentUser,
+    item: TaskBulkItem,
+    project_ok: set[uuid.UUID],
+    service_ok: set[uuid.UUID],
 ) -> list[Task]:
     """One task for any number of employees: one row each (sharing a group id when several), or a
     single unassigned row when nobody is named yet."""
@@ -90,6 +127,10 @@ async def _create_rows(
     if item.project_id is not None and item.project_id not in project_ok:
         await _verify_project(db, item.project_id)
         project_ok.add(item.project_id)
+
+    if item.service_call_id is not None and item.service_call_id not in service_ok:
+        await _verify_service_call(db, actor, item.service_call_id)
+        service_ok.add(item.service_call_id)
 
     assignees: list[uuid.UUID | None] = []
     for user_id in item.assignee_ids:
@@ -109,6 +150,7 @@ async def _create_rows(
             title=item.title,
             description=item.description,
             project_id=item.project_id,
+            service_call_id=item.service_call_id,
             assigned_to=assignee,
             task_group_id=group_id,
             assigned_by=actor.id,
@@ -119,6 +161,9 @@ async def _create_rows(
         db.add(task)
         rows.append(task)
     await db.flush()
+    await _link_people(
+        db, actor, item.project_id, item.service_call_id, [a for a in assignees if a is not None]
+    )
 
     for task in rows:
         await record_audit_log(
@@ -142,12 +187,13 @@ async def create_task(db: AsyncSession, *, actor: CurrentUser, payload: TaskCrea
         title=payload.title,
         description=payload.description,
         project_id=payload.project_id,
+        service_call_id=payload.service_call_id,
         assignee_ids=[payload.assigned_to] if payload.assigned_to else [],
         priority=payload.priority,
         task_date=payload.task_date,
         due_date=payload.due_date,
     )
-    rows = await _create_rows(db, actor=actor, item=item, project_ok=set())
+    rows = await _create_rows(db, actor=actor, item=item, project_ok=set(), service_ok=set())
     return rows[0]
 
 
@@ -156,9 +202,14 @@ async def create_tasks_bulk(
 ) -> list[Task]:
     """Several tasks at once, all or nothing (the request is one transaction)."""
     project_ok: set[uuid.UUID] = set()
+    service_ok: set[uuid.UUID] = set()
     created: list[Task] = []
     for item in items:
-        created.extend(await _create_rows(db, actor=actor, item=item, project_ok=project_ok))
+        created.extend(
+            await _create_rows(
+                db, actor=actor, item=item, project_ok=project_ok, service_ok=service_ok
+            )
+        )
     return created
 
 
@@ -211,6 +262,7 @@ async def assign_task(
             title=task.title,
             description=task.description,
             project_id=task.project_id,
+            service_call_id=task.service_call_id,
             assigned_to=user_id,
             task_group_id=group_id,
             assigned_by=task.assigned_by,
@@ -221,6 +273,7 @@ async def assign_task(
         db.add(copy)
         touched.append(copy)
     await db.flush()
+    await _link_people(db, actor, task.project_id, task.service_call_id, new_people)
     for row in touched:
         await record_audit_log(
             db,
@@ -266,6 +319,7 @@ async def list_tasks(
     page_size: int,
     unassigned: bool | None = None,
     group_id: uuid.UUID | None = None,
+    service_call_id: uuid.UUID | None = None,
 ) -> tuple[list[Task], int]:
     stmt = select(Task)
 
@@ -288,6 +342,8 @@ async def list_tasks(
         stmt = stmt.where(Task.assigned_to.is_not(None))
     if group_id is not None:
         stmt = stmt.where(Task.task_group_id == group_id)
+    if service_call_id is not None:
+        stmt = stmt.where(Task.service_call_id == service_call_id)
     if project_id is not None:
         stmt = stmt.where(Task.project_id == project_id)
     if status is not None:
@@ -391,10 +447,26 @@ async def update_task(
         old_project_id = str(task.project_id) if task.project_id else None
         changes.append(("project_id", old_project_id, str(payload.project_id)))
         task.project_id = payload.project_id
+        if task.service_call_id is not None:  # a task belongs to one or the other
+            changes.append(("service_call_id", str(task.service_call_id), None))
+            task.service_call_id = None
+
+    if payload.service_call_id is not None and payload.service_call_id != task.service_call_id:
+        await _verify_service_call(db, actor, payload.service_call_id)
+        old_call = str(task.service_call_id) if task.service_call_id else None
+        changes.append(("service_call_id", old_call, str(payload.service_call_id)))
+        task.service_call_id = payload.service_call_id
+        if task.project_id is not None:
+            changes.append(("project_id", str(task.project_id), None))
+            task.project_id = None
 
     changes.extend(_apply_changes(task, payload))
     await db.flush()
     await _record_changes(db, actor, task, changes)
+    if task.assigned_to is not None and any(
+        field in ("assigned_to", "project_id", "service_call_id") for field, _, _ in changes
+    ):
+        await _link_people(db, actor, task.project_id, task.service_call_id, [task.assigned_to])
 
     if payload.apply_to_group and task.task_group_id is not None:
         # the same plain-field change for the others given this task together (only those the

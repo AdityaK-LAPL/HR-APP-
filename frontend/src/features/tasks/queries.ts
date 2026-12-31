@@ -18,6 +18,7 @@ export interface TaskFilters {
   project_id?: string
   unassigned?: boolean
   group_id?: string
+  service_call_id?: string
   page: number
   page_size: number
 }

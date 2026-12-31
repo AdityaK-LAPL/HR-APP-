@@ -1,6 +1,6 @@
 # UAT scenarios
 
-128 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
+131 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
 
 **Order:** run the *Owner* scenarios first (UAT-OWN-01 to 05 create the people everybody else uses), then Manager, then Employee, then the cross-cutting checks. Scenarios that need another scenario's result say so in their steps.
 
@@ -148,6 +148,9 @@ Result values: **Pass**, **Fail**, **Blocked** (could not run), **N/A**. Write w
 | UAT-TSK-03 | Manager | Unassigned | **Unassigned tasks are private to the right people**<br>1. Open "Unassigned tasks" as Meera: the 3 tasks are there.<br>2. Sign in as the Owner (and as Meera's own manager if there is one): they see them.<br>3. Sign in as Bharat Manager (other branch) and as Ravi. | - Meera, the Owner and the managers above Meera see them; Bharat and every employee see nothing and cannot open the address.<br>- A task with no due date shows "Not decided". |  |  |  |
 | UAT-TSK-04 | Manager | Unassigned | **Assign an unassigned task later**<br>1. On "Unassigned tasks" click "Assign" on a task, tick Ravi and Sunita, "Assign". | - "Task assigned to 2 people." The task leaves the unassigned list and appears for both employees; the task page shows "Also given to" the other person. |  |  |  |
 | UAT-TSK-05 | Manager | Tasks | **Decide completion for everyone**<br>1. Ravi marks his copy "In progress".<br>2. Open the task as Meera, choose status Completed, tick "Apply to everyone this task was given to" and save. | - Ravi's status changes only on his own copy; Meera's save completes it for Sunita too. An employee never sees the tick-box. |  |  |  |
+| UAT-TSK-06 | Manager | Projects | **Add several tasks to a project at once, each with its own people**<br>1. Open the project "Line 3 upgrade" > "Add tasks".<br>2. Add Task 1 for Ravi, "Add another task" and add Task 2 for Sunita, then "Save 2 tasks". | - The project page lists the tasks under their status (Not started ...). Ravi and Sunita can open the project without anyone adding them as members, and see their task in their own task list. |  |  |  |
+| UAT-TSK-07 | Manager | Service calls | **Tasks inside a service call**<br>1. Open service call SC-2001 > "Add tasks", add two tasks for Ravi, save. | - The call page shows the tasks by status; Ravi is now on the call (no separate "Assign someone" needed) and sees the tasks in his own list. |  |  |  |
+| UAT-TSK-08 | Manager | Tasks | **Give one person several different tasks at once**<br>1. Open Ravi's page > "Assign a task". Add three tasks: one "Belongs to" a project, one to a service call, one to nothing in particular. Save. | - All three are created together; each shows under the right project / call, and Ravi has all three. |  |  |  |
 
 ## Mobile, tablet, desktop and other cross-cutting checks
 

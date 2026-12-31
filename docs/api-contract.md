@@ -82,13 +82,15 @@ An explicit `deny` scoped to U removes U **and U's branch** for that kind even f
 
 | Method & Path | Description | Auth | Permission |
 |---|---|---|---|
-| `GET /tasks` | Filters: `assigned_to`, `unassigned` (true or false), `group_id`, `project_id`, `status`, `task_date` (exact date; for ranges use `GET /calendar`). Sorted `task_date` desc (nulls last), then `created_at` desc. | Session | Owner: all. Manager: own + subtree's. Employee: own only. |
+| `GET /tasks` | Filters: `assigned_to`, `unassigned` (true or false), `group_id`, `project_id`, `service_call_id`, `status`, `task_date` (exact date; for ranges use `GET /calendar`). Sorted `task_date` desc (nulls last), then `created_at` desc. | Session | Owner: all. Manager: own + subtree's. Employee: own only. |
 | `GET /tasks/{id}` | Task detail incl. assigner/assignee, project, dates. | Session | Same scoping as list, evaluated per-record. |
 | `POST /tasks` | Create + assign a task. Body `{title, description, project_id?, assigned_to?, priority, task_date, due_date?}`; leaving `assigned_to` out lists the task as **unassigned**. | Session | Owner: any assignee. Manager: assignee must be self or in subtree, or an explicit `assign_tasks_to_manager` grant target. Employee: not permitted. |
 | `PATCH /tasks/{id}` | Update fields incl. `status`, reassignment (`assigned_to`). Writes `task_history` rows for changed fields. | Session | Owner: any. Manager: tasks they created/assigned or that are in their subtree. Employee: may update `status` only on tasks assigned to them (per §3.1 — no other modification). |
 | `GET /tasks/{id}/history` | Change log. | Session | Same as task detail. |
 | `POST /tasks/bulk` | Several tasks at once, **all or nothing**. Body `{tasks: [{title, description?, project_id?, assignee_ids: [], priority, task_date?, due_date?}]}` (1-50 tasks, up to 30 people each). A task for several people becomes one row per person, tied together by a shared `task_group_id`, each person with their own `status`; an empty `assignee_ids` makes an **unassigned** task. Returns `{items}` (every row created). | Session | Same assignee rules as `POST /tasks`, checked per person; one refused person refuses the whole request. Employee: not permitted. |
 | `POST /tasks/{id}/assign` | Body `{assignee_ids: [..]}`. Unassigned task: the first person takes this row, the others get their own copy in the same group. Assigned task: the people not already on it are added (same group). `422` if everyone chosen is already on it. Returns `{items}` (rows created or filled in). | Session | The manager who gave the task, a manager above the assignee (or above the lister while unassigned), or the Owner; plus the assignee rules. |
+
+**Tasks in projects and service calls, assign once (migration 0022).** A task may carry `project_id` or `service_call_id` (never both: `422`; a task moved from one to the other drops the first link). Giving someone a linked task also makes them an active member of the project / assigns them to the service call when the caller may manage it (`assign_employees_to_project` / `assign_employees_to_service_call` / owner / responsible manager), so there is no second assignment step; a caller without that right still creates the task. Putting a task on a service call needs the right to assign people to that call (`403` otherwise).
 
 **Shared and unassigned tasks (migration 0021).** `assigned_to` may be `null` (an *unassigned* task): until someone is assigned it is visible and changeable only by the manager who listed it (`assigned_by`), the managers above that manager in the reporting line, and the Owner - enforced by row-level security, not only in code. `PATCH /tasks/{id}` accepts `apply_to_group: true` (managers/Owner; an assignee gets `403`) to apply the same status/priority/date/title change to every row of the same `task_group_id` the caller manages. Unassigned tasks are left out of the calendar and the workload report and are counted in the Owner's task report.
 
@@ -437,12 +439,12 @@ Generated from the running app by `python -m scripts.contract_tools`; do not edi
 | `GET /permissions/grants` | 200 | Owner | grantee_user_id, permission_key, scope_type | - | PermissionGrantResponse[] |
 | `POST /permissions/grants` | 201 | Owner | - | grantee_user_id*, permission_key*, scope_type*, scope_id, effect*, expires_at | PermissionGrantResponse |
 | `DELETE /permissions/grants/{grant_id}` | 204 | Owner | - | - | (empty) |
-| `GET /tasks` | 200 | Session | assigned_to, project_id, status, task_date, unassigned, group_id, page, page_size | - | TaskListResponse |
-| `POST /tasks` | 201 | Session | - | title*, description, project_id, assigned_to, priority, task_date, due_date | TaskResponse |
+| `GET /tasks` | 200 | Session | assigned_to, project_id, status, task_date, unassigned, group_id, service_call_id, page, page_size | - | TaskListResponse |
+| `POST /tasks` | 201 | Session | - | title*, description, project_id, service_call_id, assigned_to, priority, task_date, due_date | TaskResponse |
 | `POST /tasks/bulk` | 201 | Session | - | tasks* | TaskBulkResponse |
 | `POST /tasks/{task_id}/assign` | 200 | Session | - | assignee_ids* | TaskBulkResponse |
 | `GET /tasks/{task_id}` | 200 | Session | - | - | TaskResponse |
-| `PATCH /tasks/{task_id}` | 200 | Session | - | title, description, project_id, assigned_to, priority, status, task_date, due_date, apply_to_group | TaskResponse |
+| `PATCH /tasks/{task_id}` | 200 | Session | - | title, description, project_id, service_call_id, assigned_to, priority, status, task_date, due_date, apply_to_group | TaskResponse |
 | `GET /tasks/{task_id}/history` | 200 | Session | - | - | TaskHistoryEntry[] |
 | `GET /projects` | 200 | Session | status, manager_id, member_id, page, page_size | - | ProjectListResponse |
 | `POST /projects` | 201 | Session | - | name*, description, status, start_date, expected_end_date | ProjectResponse |

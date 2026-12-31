@@ -2008,6 +2008,23 @@
             }
           },
           {
+            "name": "service_call_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Service Call Id"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -14082,6 +14099,18 @@
             ],
             "title": "Project Id"
           },
+          "service_call_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Call Id"
+          },
           "assignee_ids": {
             "items": {
               "type": "string",
@@ -14192,6 +14221,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "service_call_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Call Id"
           },
           "assigned_to": {
             "anyOf": [
@@ -14394,6 +14435,18 @@
             ],
             "title": "Project Id"
           },
+          "service_call_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Call Id"
+          },
           "assigned_to": {
             "anyOf": [
               {
@@ -14485,6 +14538,7 @@
           "title",
           "description",
           "project_id",
+          "service_call_id",
           "assigned_to",
           "task_group_id",
           "assigned_by",
@@ -14534,6 +14588,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "service_call_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Call Id"
           },
           "assigned_to": {
             "anyOf": [

@@ -19,6 +19,7 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint(f"status in {TASK_STATUSES!r}", name="status_valid"),
         CheckConstraint(f"priority in {TASK_PRIORITIES!r}", name="priority_valid"),
+        CheckConstraint("project_id IS NULL OR service_call_id IS NULL", name="one_link"),
         # Backs list_tasks' ORDER BY task_date DESC NULLS LAST, created_at DESC (migration 0012).
         Index(
             "ix_tasks_task_date_created_at",
@@ -31,6 +32,10 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text)
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("projects.id", ondelete="RESTRICT"), index=True
+    )
+    # A task belongs to a project OR a service call (or neither) - migration 0022.
+    service_call_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("service_calls.id", ondelete="RESTRICT")
     )
     # NULL = a task listed but not yet given to anyone (migration 0021).
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(

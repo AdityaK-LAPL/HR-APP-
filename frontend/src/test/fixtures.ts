@@ -16,6 +16,7 @@ export const task = (over: Partial<Schema<'TaskResponse'>> = {}): Schema<'TaskRe
   title: 'Calibrate press line 3',
   description: 'Check tolerances before the shift.',
   project_id: null,
+  service_call_id: null,
   assigned_to: employee.id,
   task_group_id: null,
   assigned_by: manager.id,

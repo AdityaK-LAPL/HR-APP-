@@ -84,7 +84,7 @@ describe('Team tasks', () => {
     expect(seen.seen).toHaveLength(0)
 
     await user.type(dialog.getByLabelText(/^title/i), '  Inspect coolant pump ')
-    await user.selectOptions(dialog.getByLabelText('Project (for all these tasks)'), 'p-1')
+    await user.selectOptions(dialog.getByLabelText('Belongs to'), 'p:p-1')
     await user.selectOptions(dialog.getByLabelText('Priority'), 'urgent')
     await user.click(dialog.getByText(/nobody yet \(unassigned\)/i))
     const picker = dialog.getByRole('group', { name: 'People for task 1' })
@@ -98,7 +98,7 @@ describe('Team tasks', () => {
     await user.click(dialog.getByRole('button', { name: 'Save task' }))
     await waitFor(() => expect(seen.seen).toHaveLength(1))
     expect(seen.seen[0]?.body).toEqual({
-      tasks: [{ title: 'Inspect coolant pump', project_id: 'p-1', assignee_ids: [employee.id, 'e-2'], priority: 'urgent', task_date: '2026-03-05', due_date: null }],
+      tasks: [{ title: 'Inspect coolant pump', project_id: 'p-1', service_call_id: null, assignee_ids: [employee.id, 'e-2'], priority: 'urgent', task_date: '2026-03-05', due_date: null }],
     })
     expect(await screen.findByText('1 task added.')).toBeInTheDocument()
   })
@@ -145,7 +145,7 @@ describe('Team tasks', () => {
   it('shows the server\'s reason when it refuses an assignment, and nothing is added', async () => {
     setup([
       http.get(`${BASE}/tasks`, () => HttpResponse.json(list([]))),
-      http.post(`${BASE}/tasks/bulk`, () => apiError(403, 'forbidden', 'You do not have permission to assign a task to Eli Engineer.')),
+      http.post(`${BASE}/tasks/bulk`, () => apiError(403, 'forbidden', 'You do not have permission to assign a task to one of the people chosen.')),
     ])
     renderApp('/tasks')
     const user = userEvent.setup()
@@ -153,7 +153,7 @@ describe('Team tasks', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await user.type(dialog.getByLabelText(/^title/i), 'X')
     await user.click(dialog.getByRole('button', { name: 'Save task' }))
-    expect(await dialog.findByText('You do not have permission to assign a task to Eli Engineer.')).toBeInTheDocument()
+    expect(await dialog.findByText('You do not have permission to assign a task to one of the people chosen.')).toBeInTheDocument()
   })
 
   it('offers another manager as an assignee only when the Owner granted assign_tasks_to_manager for them', async () => {

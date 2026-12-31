@@ -34,8 +34,9 @@ export const callKeys = {
   reports: (id: string) => ['service-calls', 'reports', id] as const,
 }
 
-export function useServiceCalls(filters: CallFilters) {
+export function useServiceCalls(filters: CallFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: callKeys.list(filters),
     queryFn: ({ signal }) =>
       api.get<Schema<'ServiceCallListResponse'>>('/service-calls', { query: { ...filters }, signal }),

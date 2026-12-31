@@ -4,7 +4,7 @@ UAT is the last check before the company relies on the app: **the people who wil
 
 | File | What it is |
 |---|---|
-| `UAT-scenarios.xlsx` | **The working copy.** One sheet per role plus cross-cutting checks (128 scenarios), a Cast & setup sheet, a Defects log and a Summary that counts results by itself, with a sign-off block |
+| `UAT-scenarios.xlsx` | **The working copy.** One sheet per role plus cross-cutting checks (131 scenarios), a Cast & setup sheet, a Defects log and a Summary that counts results by itself, with a sign-off block |
 | `UAT-scenarios.md` | The same scenarios as a printable / reviewable document |
 | `scenarios.py`, `build_uat.py` | The single source and the generator (`pip install openpyxl`, then `python build_uat.py`). Edit scenarios in `scenarios.py`, never in the generated files |
 

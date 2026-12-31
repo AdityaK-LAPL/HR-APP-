@@ -405,6 +405,15 @@ section("Shared and unassigned tasks", "Manager", [
     ("UAT-TSK-05", "Manager", "Tasks", "Decide completion for everyone",
      ["Ravi marks his copy \"In progress\".", "Open the task as Meera, choose status Completed, tick \"Apply to everyone this task was given to\" and save."],
      ["Ravi's status changes only on his own copy; Meera's save completes it for Sunita too. An employee never sees the tick-box."]),
+    ("UAT-TSK-06", "Manager", "Projects", "Add several tasks to a project at once, each with its own people",
+     ["Open the project \"Line 3 upgrade\" > \"Add tasks\".", "Add Task 1 for Ravi, \"Add another task\" and add Task 2 for Sunita, then \"Save 2 tasks\"."],
+     ["The project page lists the tasks under their status (Not started ...). Ravi and Sunita can open the project without anyone adding them as members, and see their task in their own task list."]),
+    ("UAT-TSK-07", "Manager", "Service calls", "Tasks inside a service call",
+     ["Open service call SC-2001 > \"Add tasks\", add two tasks for Ravi, save."],
+     ["The call page shows the tasks by status; Ravi is now on the call (no separate \"Assign someone\" needed) and sees the tasks in his own list."]),
+    ("UAT-TSK-08", "Manager", "Tasks", "Give one person several different tasks at once",
+     ["Open Ravi's page > \"Assign a task\". Add three tasks: one \"Belongs to\" a project, one to a service call, one to nothing in particular. Save."],
+     ["All three are created together; each shows under the right project / call, and Ravi has all three."]),
 ])
 
 

@@ -2996,6 +2996,8 @@ export interface components {
             description?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Service Call Id */
+            service_call_id?: string | null;
             /** Assignee Ids */
             assignee_ids?: string[];
             /**
@@ -3026,6 +3028,8 @@ export interface components {
             description?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Service Call Id */
+            service_call_id?: string | null;
             /** Assigned To */
             assigned_to?: string | null;
             /**
@@ -3099,6 +3103,8 @@ export interface components {
             description: string | null;
             /** Project Id */
             project_id: string | null;
+            /** Service Call Id */
+            service_call_id: string | null;
             /** Assigned To */
             assigned_to: string | null;
             /** Task Group Id */
@@ -3141,6 +3147,8 @@ export interface components {
             description?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Service Call Id */
+            service_call_id?: string | null;
             /** Assigned To */
             assigned_to?: string | null;
             /** Priority */
@@ -4824,6 +4832,7 @@ export interface operations {
                 task_date?: string | null;
                 unassigned?: boolean | null;
                 group_id?: string | null;
+                service_call_id?: string | null;
                 page?: number;
                 page_size?: number;
             };

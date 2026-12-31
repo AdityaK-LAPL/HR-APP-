@@ -45,6 +45,26 @@ await m.check('Shared', 'MGRA', 'a bulk request with one refused person creates 
   return r.status === 403 && (await titlesOf(MGRA)).length === before || `FAIL ${r.status}`
 })
 
+// ---- stage 2: tasks in projects and service calls, assign once
+let projectId, callId
+await m.check('Linked', 'MGRA', 'a project task makes the person a member without a second step', async () => {
+  projectId = (await MGRA.post('/projects', { name: 'Linked project' })).body.id
+  const r = await MGRA.post('/tasks/bulk', { tasks: [{ title: 'Project job', project_id: projectId, assignee_ids: [users.EMPA1.id, users.EMPA2.id] }] })
+  const members = (await MGRA.get(`/projects/${projectId}/members`)).body.map((x) => x.user_id).sort()
+  const open = await EMPA2.get(`/projects/${projectId}`)
+  return r.status === 201 && members.join() === [users.EMPA1.id, users.EMPA2.id].sort().join() && open.status === 200 || `FAIL ${r.status}/${members.length}/${open.status}`
+})
+await m.check('Linked', 'MGRA', 'a service call task assigns the person to the call', async () => {
+  const cust = (await MGRA.post('/customers', { customer_code: 'LK-1', name: 'Linked Co' })).body
+  const mach = (await MGRA.post('/machines', { customer_id: cust.id, machine_code: 'LK-M1' })).body
+  callId = (await MGRA.post('/service-calls', { service_call_code: 'LK-SC1', customer_id: cust.id, machine_id: mach.id, contacted_at: new Date().toISOString(), contact_method: 'phone', issue_reported: 'Noise', service_type: 'field_visit' })).body.id
+  const r = await MGRA.post('/tasks/bulk', { tasks: [{ title: 'Call job', service_call_id: callId, assignee_ids: [users.EMPA1.id] }] })
+  const assigned = (await MGRA.get(`/service-calls/${callId}/assignments`)).body.filter((a) => a.is_active).map((a) => a.employee_id)
+  return r.status === 201 && assigned.join() === users.EMPA1.id && (await EMPA1.get(`/service-calls/${callId}`)).status === 200 || `FAIL ${r.status}/${assigned}`
+})
+await m.check('Linked', 'MGRB', 'another branch cannot put a task on the call', async () => [403, 404, 422].includes((await MGRB.post('/tasks/bulk', { tasks: [{ title: 'Sneaky', service_call_id: callId }] })).status))
+await m.check('Linked', 'MGRA', 'a task cannot belong to a project and a call', async () => (await MGRA.post('/tasks/bulk', { tasks: [{ title: 'Both', project_id: projectId, service_call_id: callId }] })).status === 422)
+
 const browser = await launch()
 const sign = async (code) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' }); ctx.setDefaultTimeout(45000)
@@ -97,6 +117,27 @@ const text = (p) => p.locator('main').innerText()
     const mine = await eventually(async () => (await text(p)).includes('UI shared task'))
     await p.goto(`${BASE}/unassigned-tasks`)
     return mine && (await eventually(async () => /not available/i.test(await text(p))))
+  })
+  await p.context().close()
+}
+{
+  const p = await sign('MGRA')
+  await m.check('Screens', 'MGRA', 'the project page shows its tasks by status and adds several at once', async () => {
+    await p.goto(`${BASE}/projects/${projectId}`)
+    await p.getByRole('region', { name: 'In progress tasks' }).waitFor().catch(() => {})
+    await p.getByRole('region', { name: 'Not started tasks' }).getByRole('link', { name: 'Project job' }).first().waitFor()
+    await p.getByRole('button', { name: 'Add tasks' }).click()
+    const d = p.getByRole('dialog', { name: /Add tasks to Linked project/ })
+    await d.getByLabel(/^Title/).fill('UI project task A')
+    await d.getByRole('button', { name: 'Add another task' }).click()
+    await d.getByLabel(/^Title/).nth(1).fill('UI project task B')
+    await d.getByRole('button', { name: 'Save 2 tasks' }).click()
+    return eventually(async () => (await text(p)).includes('UI project task A') && (await text(p)).includes('UI project task B'))
+  })
+  await m.check('Screens', 'MGRA', 'the service call page shows its tasks', async () => {
+    await p.goto(`${BASE}/service/${callId}`)
+    await p.getByRole('region', { name: 'Not started tasks' }).getByRole('link', { name: 'Call job' }).waitFor()
+    return true
   })
   await p.context().close()
 }

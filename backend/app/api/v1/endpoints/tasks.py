@@ -32,6 +32,7 @@ async def list_tasks(
     task_date: date | None = None,
     unassigned: bool | None = None,
     group_id: uuid.UUID | None = None,
+    service_call_id: uuid.UUID | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -46,6 +47,7 @@ async def list_tasks(
         task_date=task_date,
         unassigned=unassigned,
         group_id=group_id,
+        service_call_id=service_call_id,
         page=page,
         page_size=page_size,
     )

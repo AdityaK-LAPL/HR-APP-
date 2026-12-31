@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/fields'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useAuth } from '@/features/auth/authContext'
+import { LinkedTasksPanel } from '@/features/tasks/LinkedTasksPanel'
 import { useCan } from '@/features/permissions/usePermissions'
 import { usePeople } from '@/features/people/usePeople'
 import { useSubtree } from '@/features/team/queries'
@@ -281,6 +282,8 @@ export function ServiceDetailPage() {
               <StatusControl key={`${data.id}-${data.status}`} call={data} />
             </Section>
           )}
+
+          <LinkedTasksPanel link={{ kind: 'service', id: data.id, label: `call ${data.service_call_code}` }} canAdd={canAssign} />
 
           <Section
             title="Visits & support sessions"

@@ -9,13 +9,23 @@ import { PeoplePicker } from '@/components/ui/PeoplePicker'
 import { Select } from '@/components/ui/fields'
 import { useCompanyToday } from '@/features/config/useCompanyToday'
 import { useProjects } from '@/features/projects/queries'
+import { useServiceCalls } from '@/features/service/queries'
 import { useAssignableUsers } from '@/features/team/queries'
 import { ApiError } from '@/api/errors'
 import { PRIORITY, optionsOf } from '@/lib/labels'
 import { useCreateTasksBulk, type Task, type TaskBulkItem } from './queries'
 
+/** What the tasks belong to when the dialog is opened from a project or a service call. */
+export interface TaskLink {
+  kind: 'project' | 'service'
+  id: string
+  label: string
+}
+
 interface Row {
   key: number
+  /** '' = no project or service call; 'p:<id>' / 's:<id>' */
+  link: string
   title: string
   due_date: string
   priority: Task['priority']
@@ -23,7 +33,7 @@ interface Row {
 }
 
 let nextKey = 1
-const blankRow = (assignees: string[] = []): Row => ({ key: nextKey++, title: '', due_date: '', priority: 'medium', assignees })
+const blankRow = (assignees: string[] = [], link = ''): Row => ({ key: nextKey++, link, title: '', due_date: '', priority: 'medium', assignees })
 
 const MAX_ROWS = 50
 
@@ -36,17 +46,17 @@ export function BulkTaskDialog({
   open,
   onClose,
   defaultAssignee,
-  project,
+  link,
 }: {
   open: boolean
   onClose: () => void
   defaultAssignee?: string | undefined
-  /** Fix the project (opened from a project page); otherwise the manager may pick one for all. */
-  project?: { id: string; name: string } | undefined
+  /** Fix what the tasks belong to (opened from a project or service call page); otherwise each task can pick its own. */
+  link?: TaskLink | undefined
 }) {
   return (
-    <Dialog open={open} onClose={onClose} title={project ? `Add tasks to ${project.name}` : 'Add tasks'}>
-      <BulkForm onClose={onClose} defaultAssignee={defaultAssignee} project={project} />
+    <Dialog open={open} onClose={onClose} title={link ? `Add tasks to ${link.label}` : 'Add tasks'}>
+      <BulkForm onClose={onClose} defaultAssignee={defaultAssignee} link={link} />
     </Dialog>
   )
 }
@@ -54,20 +64,28 @@ export function BulkTaskDialog({
 function BulkForm({
   onClose,
   defaultAssignee,
-  project,
+  link,
 }: {
   onClose: () => void
   defaultAssignee: string | undefined
-  project: { id: string; name: string } | undefined
+  link: TaskLink | undefined
 }) {
   const toast = useToast()
   const today = useCompanyToday()
   const create = useCreateTasksBulk()
   const assignable = useAssignableUsers()
-  const projects = useProjects({ page: 1, page_size: 100 }, !project)
-  const [rows, setRows] = useState<Row[]>(() => [blankRow(defaultAssignee ? [defaultAssignee] : [])])
+  const projects = useProjects({ page: 1, page_size: 100 }, !link)
+  const calls = useServiceCalls({ page: 1, page_size: 100 }, !link)
+  const fixed = link ? `${link.kind === 'project' ? 'p' : 's'}:${link.id}` : ''
+  const initialAssignees = defaultAssignee ? [defaultAssignee] : []
+  const [rows, setRows] = useState<Row[]>(() => [blankRow(initialAssignees, fixed)])
   const [taskDate, setTaskDate] = useState(today)
-  const [projectId, setProjectId] = useState('')
+  const linkOptions = [
+    ...(projects.data?.items ?? []).filter((item) => item.is_active).map((item) => ({ value: `p:${item.id}`, label: `Project: ${item.name}` })),
+    ...(calls.data?.items ?? [])
+      .filter((item) => item.status !== 'closed' && item.status !== 'cancelled')
+      .map((item) => ({ value: `s:${item.id}`, label: `Service call: ${item.service_call_code} - ${item.issue_reported.slice(0, 40)}` })),
+  ]
   const [errors, setErrors] = useState<Record<number, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -86,7 +104,8 @@ function BulkForm({
 
     const body: TaskBulkItem[] = rows.map((row) => ({
       title: row.title.trim(),
-      project_id: project?.id ?? (projectId || null),
+      project_id: row.link.startsWith('p:') ? row.link.slice(2) : null,
+      service_call_id: row.link.startsWith('s:') ? row.link.slice(2) : null,
       assignee_ids: row.assignees,
       priority: row.priority,
       task_date: taskDate || null,
@@ -111,18 +130,7 @@ function BulkForm({
         Add as many tasks as you like, then save them all at once. Choose people for a task, or leave it unassigned and decide later.
       </p>
       <div className="form-grid two">
-        <Input label="Task date" type="date" value={taskDate} onChange={(event) => setTaskDate(event.target.value)} />
-        {project ? (
-          <Input label="Project" value={project.name} readOnly />
-        ) : (
-          <Select
-            label="Project (for all these tasks)"
-            placeholder="No project"
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
-            options={(projects.data?.items ?? []).map((item) => ({ value: item.id, label: item.name }))}
-          />
-        )}
+        <Input label="Task date (for all these tasks)" type="date" value={taskDate} onChange={(event) => setTaskDate(event.target.value)} />
       </div>
 
       <ol className="bulk-rows" aria-label="Tasks to add">
@@ -144,6 +152,16 @@ function BulkForm({
               error={errors[row.key]}
               onChange={(event) => patch(row.key, { title: event.target.value })}
             />
+            {!link && (
+              <Select
+                label="Belongs to"
+                placeholder="Nothing in particular"
+                hint="A project or service call, if this task is part of one. Its people are added to it automatically."
+                value={row.link}
+                options={linkOptions}
+                onChange={(event) => patch(row.key, { link: event.target.value })}
+              />
+            )}
             <div className="form-grid two">
               <Input label="Due date" type="date" value={row.due_date} onChange={(event) => patch(row.key, { due_date: event.target.value })} />
               <Select label="Priority" options={optionsOf(PRIORITY)} value={row.priority} onChange={(event) => patch(row.key, { priority: event.target.value as Task['priority'] })} />
@@ -165,7 +183,7 @@ function BulkForm({
         ))}
       </ol>
       <div>
-        <Button variant="outline" icon={<Plus size={16} />} disabled={rows.length >= MAX_ROWS} onClick={() => setRows((current) => [...current, blankRow()])}>
+        <Button variant="outline" icon={<Plus size={16} />} disabled={rows.length >= MAX_ROWS} onClick={() => setRows((current) => [...current, blankRow(initialAssignees, fixed)])}>
           Add another task
         </Button>
       </div>

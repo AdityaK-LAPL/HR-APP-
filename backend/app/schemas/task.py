@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.task import TASK_PRIORITIES, TASK_STATUSES
 
@@ -10,6 +10,7 @@ class TaskCreateRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     description: str | None = None
     project_id: uuid.UUID | None = None
+    service_call_id: uuid.UUID | None = None
     assigned_to: uuid.UUID | None = None  # leave out to list the task as unassigned
     priority: str = "medium"
     task_date: date | None = None
@@ -27,6 +28,7 @@ class TaskUpdateRequest(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     description: str | None = None
     project_id: uuid.UUID | None = None
+    service_call_id: uuid.UUID | None = None
     assigned_to: uuid.UUID | None = None
     priority: str | None = None
     status: str | None = None
@@ -61,6 +63,7 @@ class TaskBulkItem(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     description: str | None = None
     project_id: uuid.UUID | None = None
+    service_call_id: uuid.UUID | None = None
     assignee_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_ASSIGNEES)
     priority: str = "medium"
     task_date: date | None = None
@@ -72,6 +75,12 @@ class TaskBulkItem(BaseModel):
         if value not in TASK_PRIORITIES:
             raise ValueError(f"priority must be one of {TASK_PRIORITIES}")
         return value
+
+    @model_validator(mode="after")
+    def one_link(self) -> "TaskBulkItem":
+        if self.project_id is not None and self.service_call_id is not None:
+            raise ValueError("A task belongs to a project or a service call, not both.")
+        return self
 
     @field_validator("title")
     @classmethod
@@ -107,6 +116,7 @@ class TaskResponse(BaseModel):
     title: str
     description: str | None
     project_id: uuid.UUID | None
+    service_call_id: uuid.UUID | None
     assigned_to: uuid.UUID | None
     task_group_id: uuid.UUID | None
     assigned_by: uuid.UUID
