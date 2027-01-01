@@ -14,3 +14,14 @@ export function groupRows(tasks: readonly Task[]): Task[][] {
   }
   return [...groups.values()]
 }
+
+export type TaskSectionKey = 'overdue' | Task['status']
+
+const SECTION_ORDER: readonly TaskSectionKey[] = ['overdue', 'not_started', 'in_progress', 'blocked', 'completed', 'cancelled']
+
+/** A person's tasks in sections, Overdue first; each task is in exactly one section. */
+export function sectionsOf(tasks: readonly Task[], today: string): { key: TaskSectionKey; tasks: Task[] }[] {
+  const by = new Map<TaskSectionKey, Task[]>(SECTION_ORDER.map((key) => [key, []]))
+  for (const task of tasks) by.get(isOverdue(task, today) ? 'overdue' : task.status)?.push(task)
+  return SECTION_ORDER.map((key) => ({ key, tasks: by.get(key) ?? [] }))
+}

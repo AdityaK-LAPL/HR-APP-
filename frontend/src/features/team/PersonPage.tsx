@@ -16,11 +16,11 @@ import { useLeaves } from '@/features/leave/queries'
 import { usePeople } from '@/features/people/usePeople'
 import { labelOfRole } from '@/features/profile/roles'
 import { useServiceCalls } from '@/features/service/queries'
+import { PersonTasksPanel } from '@/features/tasks/PersonTasksPanel'
 import { TaskFormDialog } from '@/features/tasks/TaskFormDialog'
-import { useTasks } from '@/features/tasks/queries'
 import { addDays } from '@/lib/calendar'
 import { formatDate, formatDuration, formatTime, leaveDays } from '@/lib/dates'
-import { ATTENDANCE_STATUS, LEAVE_STATUS, SERVICE_STATUS, TASK_STATUS } from '@/lib/labels'
+import { ATTENDANCE_STATUS, LEAVE_STATUS, SERVICE_STATUS } from '@/lib/labels'
 import { EditPersonDialog } from './EditPersonDialog'
 import { OwnerPersonActions } from '@/features/admin/PersonAdmin'
 import { permissionLabel } from '@/features/admin/permissionCatalog'
@@ -71,7 +71,6 @@ export function PersonPage() {
   const [editing, setEditing] = useState(false)
   const [resetting, setResetting] = useState(false)
 
-  const tasks = useTasks({ assigned_to: id, page: 1, page_size: 5 })
   const leaves = useLeaves({ employee_id: id, page: 1, page_size: 5 })
   const eods = useEodList({ user_id: id, page: 1, page_size: 5 })
   const attendance = useTeamAttendance({ user_id: id, start_date: addDays(today, -6), end_date: today, page: 1, page_size: 7 })
@@ -180,18 +179,7 @@ export function PersonPage() {
               </Section>
             )}
 
-            <Recent
-              title="Recent tasks"
-              query={tasks}
-              all={`/tasks?assignee=${data.id}`}
-              empty="No tasks."
-              render={(task) => (
-                <>
-                  <Link to={`/tasks/${task.id}`}>{task.title}</Link>
-                  <StatusBadge table={TASK_STATUS} value={task.status} />
-                </>
-              )}
-            />
+            <PersonTasksPanel personId={data.id} />
             <Recent
               title="Leave"
               query={leaves}

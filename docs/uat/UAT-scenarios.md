@@ -1,6 +1,6 @@
 # UAT scenarios
 
-133 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
+135 scenarios. Generated from `scenarios.py` by `build_uat.py` - edit there, not here. Testers normally work in the spreadsheet `UAT-scenarios.xlsx` (same content, with drop-down Pass/Fail cells and a summary); this file is the printable / reviewable copy. How to run the exercise: [README.md](README.md).
 
 **Order:** run the *Owner* scenarios first (UAT-OWN-01 to 05 create the people everybody else uses), then Manager, then Employee, then the cross-cutting checks. Scenarios that need another scenario's result say so in their steps.
 
@@ -153,6 +153,8 @@ Result values: **Pass**, **Fail**, **Blocked** (could not run), **N/A**. Write w
 | UAT-TSK-08 | Manager | Tasks | **Give one person several different tasks at once**<br>1. Open Ravi's page > "Assign a task". Add three tasks: one "Belongs to" a project, one to a service call, one to nothing in particular. Save. | - All three are created together; each shows under the right project / call, and Ravi has all three. |  |  |  |
 | UAT-TSK-09 | Employee | Service report | **A service report becomes the EOD entry**<br>1. As Ravi (assigned to SC-2001) open the call > "Submit report" and fill the work performed and result.<br>2. Open "My EOD report". | - A new EOD entry for today already exists with the same work, marked as written from the service report (with a link to the call); Ravi did not have to write it twice. |  |  |  |
 | UAT-TSK-10 | Manager | Timeline | **The project and service call timeline**<br>1. Open the project "Line 3 upgrade" and scroll to "Timeline".<br>2. Open service call SC-2001 and look at its Timeline. | - Entries are grouped by date, newest first: tasks added (and for whom), status changes, EOD entries, and for a call the assignments, visits and reports.<br>- If some people involved are outside Meera's team, a note says how many tasks / EOD entries are not shown; the Owner sees everything. |  |  |  |
+| UAT-TSK-11 | Owner | Search | **Find a person by typing**<br>1. As the Owner open "Company tasks" and use the "Assigned to" filter: type part of a name, then an employee ID (for example UAT-EMP2).<br>2. Do the same in "Add tasks" > "Assign to" and on the Attendance, EOD reports and Leave screens. | - The list narrows as you type, by name or by employee ID, and "Nobody matches" appears when nothing fits. The person already chosen stays in the list. Short lists (fewer than 6 people) have no search box. |  |  |  |
+| UAT-TSK-12 | Manager | Profile | **A person's tasks in sections, Overdue first**<br>1. Open Ravi's page (Users & hierarchy / My team > Ravi Engineer).<br>2. Look at the "Tasks" block. | - Sections in this order: Overdue, Not started, In progress, Blocked, Completed, Cancelled, each with a count. A late, unfinished task appears only under Overdue. |  |  |  |
 
 ## Mobile, tablet, desktop and other cross-cutting checks
 

@@ -1,4 +1,4 @@
-import { forwardRef, useId, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { forwardRef, useId, useRef, useState, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 
 interface FieldChrome {
   label: string
@@ -60,11 +60,21 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
   )
 })
 
+export interface SelectOption {
+  value: string
+  label: string
+  /** Extra text a search matches (an employee ID); never shown. Giving it to options makes a long list searchable. */
+  search?: string | undefined
+}
+
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement>, FieldChrome {
-  options: readonly { value: string; label: string }[]
+  options: readonly SelectOption[]
   /** Adds a first, empty option with this text (e.g. "No project"). */
   placeholder?: string
 }
+
+/** A list of people gets a search box once it is long enough to be tedious to scroll. */
+const SEARCH_FROM = 6
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   { label, error, hint, required, className = '', id, options, placeholder, ...props },
@@ -72,10 +82,40 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
 ) {
   const generated = useId()
   const fieldId = id ?? generated
+  const inner = useRef<HTMLSelectElement | null>(null)
+  const [query, setQuery] = useState('')
+  const [keep, setKeep] = useState('')
+  const searchable = options.length >= SEARCH_FROM && options.some((option) => option.search !== undefined)
+  const needle = query.trim().toLowerCase()
+  // The chosen person always stays in the list, whatever is typed: their value is read from the
+  // element itself when typing starts, so it works for controlled and react-hook-form fields alike.
+  const shown = searchable && needle ? options.filter((option) => option.value === keep || `${option.label} ${option.search ?? ''}`.toLowerCase().includes(needle)) : options
+  const setRefs = (node: HTMLSelectElement | null) => {
+    inner.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }
   return (
     <Chrome id={fieldId} label={label} error={error} hint={hint} required={required ?? false}>
+      {searchable && (
+        <input
+          type="search"
+          className="input"
+          style={{ marginBottom: 6 }}
+          placeholder="Type a name or employee ID"
+          aria-label={`Search ${label}`}
+          value={query}
+          onChange={(event) => {
+            setKeep(inner.current?.value ?? '')
+            setQuery(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault() // must not submit a surrounding form
+          }}
+        />
+      )}
       <select
-        ref={ref}
+        ref={setRefs}
         id={fieldId}
         required={required}
         aria-invalid={error ? true : undefined}
@@ -84,12 +124,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         {...props}
       >
         {placeholder !== undefined && <option value="">{placeholder}</option>}
-        {options.map((option) => (
+        {shown.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
       </select>
+      {searchable && needle && shown.length === 0 && <span className="field-hint">Nobody matches “{query.trim()}”.</span>}
     </Chrome>
   )
 })

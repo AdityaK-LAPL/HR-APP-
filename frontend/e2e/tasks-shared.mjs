@@ -92,6 +92,12 @@ await m.check('Timeline', 'OWN001', 'hidden counts show for a manager and not fo
   return mine.hidden_tasks === 1 && !JSON.stringify(mine).includes('Branch B job') && all.hidden_tasks === 0 || `FAIL ${mine.hidden_tasks}/${all.hidden_tasks}`
 })
 
+// ---- stage 4: profile sections with Overdue first
+await m.check('Profile', 'MGRA', 'an overdue task is listed once, under Overdue', async () => {
+  const r = await MGRA.post('/tasks/bulk', { tasks: [{ title: 'Late one', assignee_ids: [users.EMPA1.id], task_date: '2026-01-05', due_date: '2026-01-10' }] })
+  return r.status === 201
+})
+
 const browser = await launch()
 const sign = async (code) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' }); ctx.setDefaultTimeout(45000)
@@ -126,6 +132,21 @@ const text = (p) => p.locator('main').innerText()
     await d.getByLabel(/Ann Engineer/).check()
     await d.getByRole('button', { name: 'Assign', exact: true }).click()
     return eventually(async () => !(await text(p)).includes('UI pending task'))
+  })
+  await p.context().close()
+}
+{
+  const p = await sign('OWN001')
+  await m.check('Screens', 'OWN001', 'the Owner can search the long people list by name and by ID', async () => {
+    await p.goto(`${BASE}/tasks`)
+    const search = p.getByLabel('Search Assigned to')
+    await search.waitFor()
+    const select = p.getByLabel('Assigned to', { exact: true })
+    await search.fill('abe')
+    const byName = await select.locator('option').allInnerTexts()
+    await search.fill('EMPB1')
+    const byId = await select.locator('option').allInnerTexts()
+    return byName.some((t) => /Abe Technician/.test(t)) && !byName.some((t) => /Ben Engineer/.test(t)) && byId.some((t) => /Ben Engineer/.test(t)) && !byId.some((t) => /Abe/.test(t)) || `FAIL ${byName}|${byId}`
   })
   await p.context().close()
 }
@@ -169,6 +190,13 @@ const text = (p) => p.locator('main').innerText()
     await p.getByRole('heading', { name: 'Timeline' }).waitFor()
     const ok2 = await eventually(async () => /submitted a service report: Replaced bearings/.test(await text(p)))
     return ok1 && ok2 || `FAIL ${ok1}/${ok2}`
+  })
+  await m.check('Screens', 'MGRA', "a person's page lists tasks in sections, Overdue first", async () => {
+    await p.goto(`${BASE}/users/${users.EMPA1.id}`)
+    await p.getByRole('region', { name: 'Overdue tasks' }).getByRole('link', { name: 'Late one' }).waitFor()
+    const labels = await p.getByRole('region', { name: /tasks$/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+    const inProgress = await p.getByRole('region', { name: 'In progress tasks' }).getByRole('link', { name: 'Late one' }).count()
+    return labels[0] === 'Overdue tasks' && labels.length === 6 && inProgress === 0 || `FAIL ${labels}`
   })
   await m.check('Screens', 'MGRA', 'the service call page shows its tasks', async () => {
     await p.goto(`${BASE}/service/${callId}`)
