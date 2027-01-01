@@ -1,4 +1,4 @@
-import { Pencil, UserRoundCog } from 'lucide-react'
+import { Pencil, UserPlus, UserRoundCog } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '@/api/errors'
@@ -19,10 +19,11 @@ import { useProject } from '@/features/projects/queries'
 import { useSubtree } from '@/features/team/queries'
 import { formatDate, formatDateTime } from '@/lib/dates'
 import { PRIORITY, TASK_STATUS, optionsOf } from '@/lib/labels'
+import { AssignTaskDialog } from './AssignTaskDialog'
 import { isOverdue } from './logic'
 import { ReassignDialog } from './ReassignDialog'
 import { TaskFormDialog } from './TaskFormDialog'
-import { useTask, useTaskHistory, useUpdateTaskStatus, type Task, type TaskStatus } from './queries'
+import { useTask, useTaskHistory, useTasks, useUpdateTaskStatus, type Task, type TaskStatus } from './queries'
 
 const FIELD_LABELS: Record<string, string> = {
   status: 'Status',
@@ -35,11 +36,12 @@ const FIELD_LABELS: Record<string, string> = {
   project_id: 'Project',
 }
 
-function StatusControl({ task }: { task: Task }) {
+function StatusControl({ task, canManage, sharedWith }: { task: Task; canManage: boolean; sharedWith: number }) {
   const toast = useToast()
   const update = useUpdateTaskStatus()
   const [selected, setSelected] = useState<TaskStatus>(task.status)
   const [confirming, setConfirming] = useState(false)
+  const [everyone, setEveryone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const dirty = selected !== task.status
   // Finishing or cancelling work is hard to undo mentally, so ask first.
@@ -48,7 +50,7 @@ function StatusControl({ task }: { task: Task }) {
   const save = () => {
     setError(null)
     update.mutate(
-      { id: task.id, status: selected },
+      { id: task.id, status: selected, applyToGroup: everyone },
       {
         onSuccess: () => {
           toast.success(`Status changed to “${TASK_STATUS[selected].label}”.`)
@@ -80,6 +82,15 @@ function StatusControl({ task }: { task: Task }) {
           Save status
         </Button>
       </div>
+      {canManage && sharedWith > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={everyone} onChange={(event) => setEveryone(event.target.checked)} />
+          <span>
+            Apply to everyone this task was given to
+            <small>{sharedWith} other {sharedWith === 1 ? 'person has' : 'people have'} their own copy. Their status changes too.</small>
+          </span>
+        </label>
+      )}
       <ConfirmDialog
         open={confirming}
         title={selected === 'completed' ? 'Mark task as completed?' : 'Cancel this task?'}
@@ -131,7 +142,10 @@ export function TaskDetailPage() {
   const subtree = useSubtree()
   const [editing, setEditing] = useState(false)
   const [reassigning, setReassigning] = useState(false)
-  const { nameOf } = usePeople([task.data?.assigned_by, task.data?.assigned_to])
+  const [assigningMore, setAssigningMore] = useState(false)
+  const group = useTasks({ group_id: task.data?.task_group_id ?? '', page: 1, page_size: 100 }, Boolean(task.data?.task_group_id))
+  const others = (group.data?.items ?? []).filter((row) => row.id !== id)
+  const { nameOf } = usePeople([task.data?.assigned_by, task.data?.assigned_to, ...others.map((row) => row.assigned_to)])
 
   return (
     <QueryBoundary query={task}>
@@ -140,7 +154,7 @@ export function TaskDetailPage() {
         const isAssignee = data.assigned_to === user?.id
         const canManage =
           user?.role === 'owner' ||
-          (user?.role === 'manager' && (data.assigned_by === user.id || isAssignee || subtree.ids.has(data.assigned_to)))
+          (user?.role === 'manager' && (data.assigned_by === user.id || isAssignee || subtree.ids.has(data.assigned_to ?? data.assigned_by)))
         return (
         <section>
           <PageHeader
@@ -150,9 +164,14 @@ export function TaskDetailPage() {
             actions={
               canManage ? (
                 <>
-                  <Button variant="outline" icon={<UserRoundCog size={16} />} onClick={() => setReassigning(true)}>
-                    Reassign
+                  <Button variant="outline" icon={<UserPlus size={16} />} onClick={() => setAssigningMore(true)}>
+                    {data.assigned_to ? 'Assign more people' : 'Assign'}
                   </Button>
+                  {data.assigned_to && (
+                    <Button variant="outline" icon={<UserRoundCog size={16} />} onClick={() => setReassigning(true)}>
+                      Reassign
+                    </Button>
+                  )}
                   <Button variant="outline" icon={<Pencil size={16} />} onClick={() => setEditing(true)}>
                     Edit task
                   </Button>
@@ -186,11 +205,26 @@ export function TaskDetailPage() {
                 <>
                   <dt>Assigned to</dt>
                   <dd>
-                    {subtree.ids.has(data.assigned_to) || user?.role === 'owner' ? (
+                    {!data.assigned_to ? (
+                      <span className="badge badge-warning">Unassigned</span>
+                    ) : subtree.ids.has(data.assigned_to) || user?.role === 'owner' ? (
                       <Link to={`/users/${data.assigned_to}`}>{nameOf(data.assigned_to, '…')}</Link>
                     ) : (
                       nameOf(data.assigned_to, '…')
                     )}
+                  </dd>
+                </>
+              )}
+              {others.length > 0 && (
+                <>
+                  <dt>Also given to</dt>
+                  <dd>
+                    {others.map((row, index) => (
+                      <span key={row.id}>
+                        {index > 0 && ', '}
+                        {row.assigned_to ? nameOf(row.assigned_to, '…') : 'nobody'} ({TASK_STATUS[row.status].label.toLowerCase()})
+                      </span>
+                    ))}
                   </dd>
                 </>
               )}
@@ -214,7 +248,7 @@ export function TaskDetailPage() {
           </Section>
           {(canManage || isAssignee) && (
             <Section title="Update">
-              <StatusControl key={`${data.id}-${data.status}`} task={data} />
+              <StatusControl key={`${data.id}-${data.status}`} task={data} canManage={canManage} sharedWith={others.length} />
             </Section>
           )}
           <History taskId={data.id} />
@@ -223,6 +257,7 @@ export function TaskDetailPage() {
             <>
               <TaskFormDialog open={editing} onClose={() => setEditing(false)} task={data} />
               <ReassignDialog task={data} open={reassigning} onClose={() => setReassigning(false)} />
+              <AssignTaskDialog task={data} open={assigningMore} onClose={() => setAssigningMore(false)} alreadyOn={others.flatMap((row) => (row.assigned_to ? [row.assigned_to] : []))} />
             </>
           )}
         </section>

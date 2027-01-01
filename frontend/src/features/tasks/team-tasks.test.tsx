@@ -68,64 +68,92 @@ describe('Team tasks', () => {
     expect(await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 })).toBeInTheDocument()
   })
 
-  it('assigns a task: people are me + my team, and the request carries exactly what was entered', async () => {
+  it('adds a task for several people: the picker searches by name or ID, and one request carries it all', async () => {
     const seen = spy()
     setup([
       http.get(`${BASE}/tasks`, () => HttpResponse.json(list([]))),
-      http.post(`${BASE}/tasks`, async ({ request }) => { await seen.record(request); return HttpResponse.json(task({ id: 't-9' }), { status: 201 }) }),
+      http.post(`${BASE}/tasks/bulk`, async ({ request }) => { await seen.record(request); return HttpResponse.json({ items: [task({ id: 't-9' }), task({ id: 't-10', assigned_to: 'e-2' })] }, { status: 201 }) }),
     ])
     renderApp('/tasks')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Assign a task', hidden: false }))
-    const dialog = within(await screen.findByRole('dialog', { name: 'Assign a task' }))
-    const options = await dialog.findAllByRole('option')
-    const labels = options.map((o) => o.textContent)
-    expect(labels).toEqual(expect.arrayContaining([expect.stringContaining('Manny Manager (you)'), expect.stringContaining('Erin Employee'), expect.stringContaining('Eli Engineer')]))
+    await user.click(await screen.findByRole('button', { name: 'Add tasks', hidden: false }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add tasks' }))
 
-    await user.click(dialog.getByRole('button', { name: 'Assign task' }))
-    expect(await dialog.findByText('Give the task a title.')).toBeInTheDocument()
-    expect(dialog.getByText('Choose who this task is for.')).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Save task' }))
+    expect(await dialog.findByText('Give this task a title.')).toBeInTheDocument()
     expect(seen.seen).toHaveLength(0)
 
     await user.type(dialog.getByLabelText(/^title/i), '  Inspect coolant pump ')
-    await user.selectOptions(dialog.getByLabelText(/assign to/i), 'e-2')
-    await user.selectOptions(dialog.getByLabelText('Project'), 'p-1')
+    await user.selectOptions(dialog.getByLabelText('Belongs to'), 'p:p-1')
     await user.selectOptions(dialog.getByLabelText('Priority'), 'urgent')
-    await user.click(dialog.getByRole('button', { name: 'Assign task' }))
+    await user.click(dialog.getByText(/nobody yet \(unassigned\)/i))
+    const picker = dialog.getByRole('group', { name: 'People for task 1' })
+    expect(within(picker).getByLabelText(/Manny Manager \(you\)/)).toBeInTheDocument() // me + my team
+    await user.type(dialog.getByLabelText('Search people for People for task 1'), 'Erin')
+    expect(within(picker).queryByLabelText(/Eli Engineer/)).not.toBeInTheDocument()
+    await user.click(within(picker).getByLabelText(/Erin Employee/))
+    await user.clear(dialog.getByLabelText('Search people for People for task 1'))
+    await user.type(dialog.getByLabelText('Search people for People for task 1'), 'EMP002') // by employee ID
+    await user.click(within(picker).getByLabelText(/Eli Engineer/))
+    await user.click(dialog.getByRole('button', { name: 'Save task' }))
     await waitFor(() => expect(seen.seen).toHaveLength(1))
     expect(seen.seen[0]?.body).toEqual({
-      title: 'Inspect coolant pump', description: null, assigned_to: 'e-2', project_id: 'p-1',
-      priority: 'urgent', task_date: '2026-03-05', due_date: null,
+      tasks: [{ title: 'Inspect coolant pump', project_id: 'p-1', service_call_id: null, assignee_ids: [employee.id, 'e-2'], priority: 'urgent', task_date: '2026-03-05', due_date: null }],
     })
-    expect(await screen.findByText('Task assigned.')).toBeInTheDocument()
+    expect(await screen.findByText('1 task added.')).toBeInTheDocument()
+  })
+
+  it('adds a whole list at once, leaving some unassigned, and says where the unassigned ones went', async () => {
+    const seen = spy()
+    setup([
+      http.get(`${BASE}/tasks`, () => HttpResponse.json(list([]))),
+      http.post(`${BASE}/tasks/bulk`, async ({ request }) => { await seen.record(request); return HttpResponse.json({ items: [task({ id: 'a', assigned_to: null }), task({ id: 'b', assigned_to: null })] }, { status: 201 }) }),
+    ])
+    renderApp('/tasks')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add tasks' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add tasks' }))
+    await user.type(dialog.getByLabelText(/^title/i), 'Order spare belts')
+    await user.click(dialog.getByRole('button', { name: 'Add another task' }))
+    const titles = dialog.getAllByLabelText(/^title/i)
+    expect(titles).toHaveLength(2)
+    await user.type(titles[1] as HTMLElement, 'Book calibration slot')
+    await user.type(dialog.getAllByLabelText('Due date')[1] as HTMLElement, '2026-03-20')
+    await user.click(dialog.getByRole('button', { name: 'Save 2 tasks' }))
+    await waitFor(() => expect(seen.seen).toHaveLength(1))
+    expect(seen.seen[0]?.body).toMatchObject({
+      tasks: [
+        { title: 'Order spare belts', assignee_ids: [], due_date: null },
+        { title: 'Book calibration slot', assignee_ids: [], due_date: '2026-03-20' },
+      ],
+    })
+    expect(await screen.findByText(/2 tasks added \(2 unassigned/)).toBeInTheDocument()
   })
 
   it('refuses a due date before the task date in the form', async () => {
     setup([http.get(`${BASE}/tasks`, () => HttpResponse.json(list([])))])
     renderApp('/tasks')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Assign a task' }))
+    await user.click(await screen.findByRole('button', { name: 'Add tasks' }))
     const dialog = within(await screen.findByRole('dialog'))
     await user.type(dialog.getByLabelText(/^title/i), 'X')
-    await user.selectOptions(dialog.getByLabelText(/assign to/i), employee.id)
     await user.type(dialog.getByLabelText('Due date'), '2026-03-01')
-    await user.click(dialog.getByRole('button', { name: 'Assign task' }))
+    await user.click(dialog.getByRole('button', { name: 'Save task' }))
     expect(await dialog.findByText('The due date cannot be before the task date.')).toBeInTheDocument()
   })
 
-  it('shows the server\'s reason when it refuses an assignment', async () => {
+  it('shows the server\'s reason when it refuses an assignment, and nothing is added', async () => {
     setup([
       http.get(`${BASE}/tasks`, () => HttpResponse.json(list([]))),
-      http.post(`${BASE}/tasks`, () => apiError(403, 'forbidden', 'You do not have permission to assign a task to this user.')),
+      http.post(`${BASE}/tasks/bulk`, () => apiError(403, 'forbidden', 'You do not have permission to assign a task to one of the people chosen.')),
     ])
     renderApp('/tasks')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Assign a task' }))
+    await user.click(await screen.findByRole('button', { name: 'Add tasks' }))
     const dialog = within(await screen.findByRole('dialog'))
     await user.type(dialog.getByLabelText(/^title/i), 'X')
-    await user.selectOptions(dialog.getByLabelText(/assign to/i), employee.id)
-    await user.click(dialog.getByRole('button', { name: 'Assign task' }))
-    expect(await dialog.findByText('You do not have permission to assign a task to this user.')).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Save task' }))
+    expect(await dialog.findByText('You do not have permission to assign a task to one of the people chosen.')).toBeInTheDocument()
   })
 
   it('offers another manager as an assignee only when the Owner granted assign_tasks_to_manager for them', async () => {
@@ -141,9 +169,11 @@ describe('Team tasks', () => {
       ),
     ])
     renderApp('/tasks')
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Assign a task' }))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add tasks' }))
     const dialog = within(await screen.findByRole('dialog'))
-    expect(await dialog.findByRole('option', { name: /Priya Peer/ })).toBeInTheDocument()
+    await user.click(dialog.getByText(/nobody yet \(unassigned\)/i))
+    expect(await dialog.findByLabelText(/Priya Peer/)).toBeInTheDocument()
   })
 })
 

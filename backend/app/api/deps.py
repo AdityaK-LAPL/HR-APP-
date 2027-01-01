@@ -75,7 +75,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
         if not header_token or not cookie_token or header_token != cookie_token:
             raise AuthorizationError("Missing or invalid CSRF token.")
 
-    if must_reset and request.scope['path'] not in MUST_RESET_ALLOWED_PATHS:
+    if must_reset and request.scope["path"] not in MUST_RESET_ALLOWED_PATHS:
         raise PasswordChangeRequiredError("You must change your temporary password first.")
 
     return CurrentUser(

@@ -261,6 +261,45 @@ async def add_member(
     return member
 
 
+async def ensure_members(
+    db: AsyncSession, *, actor: CurrentUser, project_id: uuid.UUID, user_ids: list[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Make sure each person is an active member of the project (a task given to them there is
+    reason enough), so the manager does not have to add them a second time. Only for callers who
+    may manage the project's members; for anyone else nothing is changed. Returns who was added."""
+    project = await _get_project(db, project_id)
+    if not await _can_manage_members(db, actor, project):
+        return []
+    have = set(
+        (
+            await db.execute(
+                select(ProjectMember.user_id).where(
+                    ProjectMember.project_id == project_id, ProjectMember.is_active.is_(True)
+                )
+            )
+        ).scalars()
+    )
+    added: list[uuid.UUID] = []
+    for user_id in dict.fromkeys(user_ids):
+        if user_id in have or user_id == project.owning_manager_id:
+            continue
+        db.add(ProjectMember(project_id=project_id, user_id=user_id, assigned_by=actor.id))
+        added.append(user_id)
+    if added:
+        await db.flush()
+        for user_id in added:
+            await record_audit_log(
+                db,
+                actor_user_id=actor.id,
+                action="project.member_added",
+                entity_type="project",
+                entity_id=project.id,
+                new_value={"user_id": str(user_id), "via": "task"},
+            )
+        await db.flush()
+    return added
+
+
 async def remove_member(
     db: AsyncSession, *, actor: CurrentUser, project_id: uuid.UUID, user_id: uuid.UUID
 ) -> None:

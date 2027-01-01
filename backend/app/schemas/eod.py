@@ -22,6 +22,8 @@ class EodResponse(BaseModel):
     report_date: date
     project_id: uuid.UUID | None
     task_id: uuid.UUID | None
+    service_call_id: uuid.UUID | None
+    service_report_id: uuid.UUID | None
     work_completed: str | None
     work_remaining: str | None
     issues: str | None

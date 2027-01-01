@@ -50,7 +50,9 @@ async def get_calendar(
     scoped_ids = _scoped_user_ids(actor)
     entries: list[CalendarEntry] = []
 
-    task_stmt = select(Task).where(Task.task_date >= start_date, Task.task_date <= end_date)
+    task_stmt = select(Task).where(
+        Task.task_date >= start_date, Task.task_date <= end_date, Task.assigned_to.is_not(None)
+    )
     if scoped_ids is not None:
         task_stmt = task_stmt.where(Task.assigned_to.in_(scoped_ids))
     if user_id is not None:

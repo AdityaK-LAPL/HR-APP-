@@ -30,7 +30,13 @@ from app.schemas.service import (
     ServiceVisitResponse,
     ServiceVisitUpdateRequest,
 )
-from app.services import service_call_service, service_report_service, service_visit_service
+from app.schemas.timeline import TimelineResponse
+from app.services import (
+    service_call_service,
+    service_report_service,
+    service_visit_service,
+    timeline_service,
+)
 
 router = APIRouter(tags=["service-calls"])
 
@@ -244,3 +250,15 @@ async def review_report(
         db, actor=current_user, report_id=report_id, comments=payload.comments
     )
     return ServiceReportResponse.model_validate(report)
+
+
+@router.get("/service-calls/{service_call_id}/timeline", response_model=TimelineResponse)
+async def service_call_timeline(
+    service_call_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+) -> TimelineResponse:
+    """Dated story of the call: assignments, visits, reports, its tasks and their EOD entries."""
+    return await timeline_service.service_call_timeline(
+        db, actor=current_user, service_call_id=service_call_id
+    )

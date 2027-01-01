@@ -27,6 +27,18 @@ Last updated: 2026-10-14
 
 Prerequisites for Prompt 4 and the frontend prompts, all in place: Owner account seeded (`OWN001`, `python -m scripts.seed_owner`; password change required at first login), frontend `tsc -b` / `npm run build` / `npm run lint` pass (npm scripts now call `./node_modules/.bin/*` directly, which works despite the `:` in the project path), 404-for-invisible-records documented in `api-contract.md`. Known frontend scaffolding to remove in Prompt 6: `LoginPage.tsx` still has hardcoded "demo account" buttons (`OWN001`/`MGR001`/`EMP001` with a fixed password) that must not ship.
 
+## Stage 4 (search and profile sections) - done 2027-01-01
+
+No backend or database change. (1) Every list of people (task assignee, reassign, add member, service call people and managers, the filters on Team tasks, Attendance, EOD, Leave, Calendar, Reports, Service calls) gets a search box once it has 6 or more people: type part of a name or an employee ID; the person already chosen stays in the list. (2) A person's page lists their tasks in sections - Overdue first (late and unfinished; a task appears once), then Not started, In progress, Blocked, Completed, Cancelled. Tests: `person-tasks.test.tsx`; real-stack checks in `frontend/e2e/tasks-shared.mjs`. Parked: Blocked -> On hold rename, DD/MM/YYYY dates.
+
+## Stage 3 (service report into EOD, timelines) - done 2026-12-31
+
+Migration `0023`. Submitting a service report also writes the employee's EOD entry (linked to the report and the call, one per report). Every project and service call page has a Timeline: the dated story of tasks, who they went to, status changes, EOD entries, visits and reports, with a note of how many entries are out of the manager's view (counts only). Endpoints `GET /projects/{id}/timeline`, `GET /service-calls/{id}/timeline`; tests `backend/tests/test_timeline.py`.
+
+## Multi-assignee and unassigned tasks (stage 1 of the task-planning changes) - 2026-12-31
+
+Branch `multi-assign-tasks`, migration `0021`. A task can be given to several employees at once (one row each, shared `task_group_id`, own status; the manager can apply a change to the whole group) or listed with nobody assigned yet (visible only to the lister, the managers above and the Owner, enforced by RLS). `POST /tasks/bulk` (all or nothing), `POST /tasks/{id}/assign`, `unassigned` / `group_id` filters. Screens: one "Add tasks" dialog for a single task or a whole list, an Unassigned tasks screen, "Assign more people" on a task, a name/ID search people picker. Stage 2 (migration `0022`): tasks can belong to a service call (like a project); giving someone a project / service call task also adds them to it (assign once); the project and service call pages show their tasks in a section per status with an "Add tasks" list form (each task with its own people); the add-tasks dialog lets every task pick its own project / service call. Next: stage 4 (search picker everywhere, profile sections with Overdue). Deferred by the user: Blocked -> On hold rename, DD/MM/YYYY dates.
+
 ## Attendance reporting, Excel downloads and analytics (post-Prompt 18) - 2026-10-14
 
 Asked for by the user: HR or the Owner can download the monthly attendance of any employee, the daily report of what everyone is doing and an employee's leave card as `.xlsx` (laid out like `docs/Employee Name _September_2026.xlsx`, `docs/DayReport_2026-09-21.xlsx`, `docs/Employee Name_LeaveCard.xlsx` and the codes in `docs/New App.xlsx`), plus analytics in the software.

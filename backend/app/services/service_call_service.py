@@ -95,6 +95,50 @@ async def _can_assign(db: AsyncSession, actor: CurrentUser, call: ServiceCall) -
     return False
 
 
+async def can_assign_to_call(db: AsyncSession, actor: CurrentUser, call: ServiceCall) -> bool:
+    """Who may put people on this call (and so give them tasks in it)."""
+    return await _can_assign(db, actor, call)
+
+
+async def ensure_assigned(
+    db: AsyncSession, *, actor: CurrentUser, call: ServiceCall, employee_ids: list[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Make sure each person is assigned to the call (a task given to them in it is reason
+    enough), so the manager does not assign them a second time. Returns who was added."""
+    if not await _can_assign(db, actor, call):
+        return []
+    have = set(
+        (
+            await db.execute(
+                select(ServiceAssignment.employee_id).where(
+                    ServiceAssignment.service_call_id == call.id,
+                    ServiceAssignment.is_active.is_(True),
+                )
+            )
+        ).scalars()
+    )
+    added = [e for e in dict.fromkeys(employee_ids) if e not in have]
+    for employee_id in added:
+        db.add(
+            ServiceAssignment(
+                service_call_id=call.id, employee_id=employee_id, assigned_by=actor.id
+            )
+        )
+    if added:
+        await db.flush()
+        for employee_id in added:
+            await record_audit_log(
+                db,
+                actor_user_id=actor.id,
+                action="service_call.employee_assigned",
+                entity_type="service_call",
+                entity_id=call.id,
+                new_value={"employee_id": str(employee_id), "via": "task"},
+            )
+        await db.flush()
+    return added
+
+
 async def create_service_call(
     db: AsyncSession, *, actor: CurrentUser, payload: ServiceCallCreateRequest
 ) -> ServiceCall:

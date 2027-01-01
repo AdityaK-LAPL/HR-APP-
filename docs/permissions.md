@@ -222,3 +222,9 @@ The contract has always said a Manager may edit `name`/`designation` of anyone i
 - **How the permitted manager sees everyone without new RLS policies.** After the permission check (`open_company_reports`), that one request's database context switches to the `owner` role (`set_rls_context`), so the read-only report queries see the whole company. Nothing else changes: the same manager still sees only their own reporting line on every other screen, and nothing in the module writes except the `report.downloaded` audit entry.
 - **Company calendar.** `company_settings` (one row) and `company_holidays` are readable by every signed-in user and writable only by the Owner (forced RLS: insert/update for `owner` and `system`; the application role has no `DELETE`, so holidays are switched off, not removed).
 - Tests: `backend/tests/test_attendance_reports.py` (access control for employee / manager / permitted manager / deny / revoke, audit of downloads, formula-injection safety of cell contents).
+
+## 15. Unassigned and shared tasks (migration 0021)
+
+- An **unassigned** task (`assigned_to IS NULL`) can be seen and changed only by the manager who listed it, the managers above that manager in the reporting line, and the Owner. Visibility grants (`view_manager_reports`) do not open it. Another branch's manager gets `404`.
+- A task given to several people is one row per person (same `task_group_id`); each employee sees and updates only their own row. `apply_to_group` on `PATCH /tasks/{id}` is for managers and the Owner only and reaches only the rows the caller manages.
+- Tests: `backend/tests/test_shared_tasks.py`.

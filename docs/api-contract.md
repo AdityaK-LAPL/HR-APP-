@@ -82,11 +82,19 @@ An explicit `deny` scoped to U removes U **and U's branch** for that kind even f
 
 | Method & Path | Description | Auth | Permission |
 |---|---|---|---|
-| `GET /tasks` | Filters: `assigned_to`, `project_id`, `status`, `task_date` (exact date; for ranges use `GET /calendar`). Sorted `task_date` desc (nulls last), then `created_at` desc. | Session | Owner: all. Manager: own + subtree's. Employee: own only. |
+| `GET /tasks` | Filters: `assigned_to`, `unassigned` (true or false), `group_id`, `project_id`, `service_call_id`, `status`, `task_date` (exact date; for ranges use `GET /calendar`). Sorted `task_date` desc (nulls last), then `created_at` desc. | Session | Owner: all. Manager: own + subtree's. Employee: own only. |
 | `GET /tasks/{id}` | Task detail incl. assigner/assignee, project, dates. | Session | Same scoping as list, evaluated per-record. |
-| `POST /tasks` | Create + assign a task. Body `{title, description, project_id?, assigned_to, priority, task_date, due_date?}`. | Session | Owner: any assignee. Manager: assignee must be self or in subtree, or an explicit `assign_tasks_to_manager` grant target. Employee: not permitted. |
+| `POST /tasks` | Create + assign a task. Body `{title, description, project_id?, assigned_to?, priority, task_date, due_date?}`; leaving `assigned_to` out lists the task as **unassigned**. | Session | Owner: any assignee. Manager: assignee must be self or in subtree, or an explicit `assign_tasks_to_manager` grant target. Employee: not permitted. |
 | `PATCH /tasks/{id}` | Update fields incl. `status`, reassignment (`assigned_to`). Writes `task_history` rows for changed fields. | Session | Owner: any. Manager: tasks they created/assigned or that are in their subtree. Employee: may update `status` only on tasks assigned to them (per §3.1 — no other modification). |
 | `GET /tasks/{id}/history` | Change log. | Session | Same as task detail. |
+| `POST /tasks/bulk` | Several tasks at once, **all or nothing**. Body `{tasks: [{title, description?, project_id?, assignee_ids: [], priority, task_date?, due_date?}]}` (1-50 tasks, up to 30 people each). A task for several people becomes one row per person, tied together by a shared `task_group_id`, each person with their own `status`; an empty `assignee_ids` makes an **unassigned** task. Returns `{items}` (every row created). | Session | Same assignee rules as `POST /tasks`, checked per person; one refused person refuses the whole request. Employee: not permitted. |
+| `POST /tasks/{id}/assign` | Body `{assignee_ids: [..]}`. Unassigned task: the first person takes this row, the others get their own copy in the same group. Assigned task: the people not already on it are added (same group). `422` if everyone chosen is already on it. Returns `{items}` (rows created or filled in). | Session | The manager who gave the task, a manager above the assignee (or above the lister while unassigned), or the Owner; plus the assignee rules. |
+
+**Timelines and EOD from service reports (migration 0023).** `GET /projects/{id}/timeline` and `GET /service-calls/{id}/timeline` return `{events, truncated, hidden_tasks, hidden_eods}`: the dated story (newest first, at most 400 entries) of tasks added (`task_created`, with the people it went to) and changed (`task_change` with `field`/`old_value`/`new_value`), EOD entries (`eod`), and for calls also assignments, visits, service reports and their review. Read under the caller's own row-level security - a manager sees only entries about people they can see - and `hidden_tasks` / `hidden_eods` say how many more belong there (counts only, never the content; always `0` for the Owner and employees). Same view rule as the project / call itself (`403`/`404` otherwise). Submitting a service report (`POST /service-calls/{id}/report`) also writes the employee's EOD entry for that day: `work_completed` from the work performed / action / result, `work_remaining` from pending work, `issues` from problem found / root cause, with `service_call_id` and `service_report_id` set on the EOD response (one entry per report).
+
+**Tasks in projects and service calls, assign once (migration 0022).** A task may carry `project_id` or `service_call_id` (never both: `422`; a task moved from one to the other drops the first link). Giving someone a linked task also makes them an active member of the project / assigns them to the service call when the caller may manage it (`assign_employees_to_project` / `assign_employees_to_service_call` / owner / responsible manager), so there is no second assignment step; a caller without that right still creates the task. Putting a task on a service call needs the right to assign people to that call (`403` otherwise).
+
+**Shared and unassigned tasks (migration 0021).** `assigned_to` may be `null` (an *unassigned* task): until someone is assigned it is visible and changeable only by the manager who listed it (`assigned_by`), the managers above that manager in the reporting line, and the Owner - enforced by row-level security, not only in code. `PATCH /tasks/{id}` accepts `apply_to_group: true` (managers/Owner; an assignee gets `403`) to apply the same status/priority/date/title change to every row of the same `task_group_id` the caller manages. Unassigned tasks are left out of the calendar and the workload report and are counted in the Owner's task report.
 
 ---
 
@@ -433,10 +441,12 @@ Generated from the running app by `python -m scripts.contract_tools`; do not edi
 | `GET /permissions/grants` | 200 | Owner | grantee_user_id, permission_key, scope_type | - | PermissionGrantResponse[] |
 | `POST /permissions/grants` | 201 | Owner | - | grantee_user_id*, permission_key*, scope_type*, scope_id, effect*, expires_at | PermissionGrantResponse |
 | `DELETE /permissions/grants/{grant_id}` | 204 | Owner | - | - | (empty) |
-| `GET /tasks` | 200 | Session | assigned_to, project_id, status, task_date, page, page_size | - | TaskListResponse |
-| `POST /tasks` | 201 | Session | - | title*, description, project_id, assigned_to*, priority, task_date, due_date | TaskResponse |
+| `GET /tasks` | 200 | Session | assigned_to, project_id, status, task_date, unassigned, group_id, service_call_id, page, page_size | - | TaskListResponse |
+| `POST /tasks` | 201 | Session | - | title*, description, project_id, service_call_id, assigned_to, priority, task_date, due_date | TaskResponse |
+| `POST /tasks/bulk` | 201 | Session | - | tasks* | TaskBulkResponse |
+| `POST /tasks/{task_id}/assign` | 200 | Session | - | assignee_ids* | TaskBulkResponse |
 | `GET /tasks/{task_id}` | 200 | Session | - | - | TaskResponse |
-| `PATCH /tasks/{task_id}` | 200 | Session | - | title, description, project_id, assigned_to, priority, status, task_date, due_date | TaskResponse |
+| `PATCH /tasks/{task_id}` | 200 | Session | - | title, description, project_id, service_call_id, assigned_to, priority, status, task_date, due_date, apply_to_group | TaskResponse |
 | `GET /tasks/{task_id}/history` | 200 | Session | - | - | TaskHistoryEntry[] |
 | `GET /projects` | 200 | Session | status, manager_id, member_id, page, page_size | - | ProjectListResponse |
 | `POST /projects` | 201 | Session | - | name*, description, status, start_date, expected_end_date | ProjectResponse |
@@ -445,6 +455,7 @@ Generated from the running app by `python -m scripts.contract_tools`; do not edi
 | `GET /projects/{project_id}/members` | 200 | Session | - | - | ProjectMemberResponse[] |
 | `POST /projects/{project_id}/members` | 201 | Session | - | user_id*, role_in_project | ProjectMemberResponse |
 | `DELETE /projects/{project_id}/members/{user_id}` | 204 | Session | - | - | (empty) |
+| `GET /projects/{project_id}/timeline` | 200 | Session | - | - | TimelineResponse |
 | `POST /leaves` | 201 | Session | - | start_date*, end_date*, reason, leave_kind | LeaveResponse |
 | `GET /leaves` | 200 | Session | employee_id, status, page, page_size | - | LeaveListResponse |
 | `GET /leaves/{leave_id}` | 200 | Session | - | - | LeaveResponse |
@@ -484,6 +495,7 @@ Generated from the running app by `python -m scripts.contract_tools`; do not edi
 | `GET /service-calls/{service_call_id}/reports` | 200 | Session | - | - | ServiceReportResponse[] |
 | `GET /service-reports/{report_id}` | 200 | Session | - | - | ServiceReportResponse |
 | `POST /service-reports/{report_id}/review` | 200 | Session | - | comments | ServiceReportResponse |
+| `GET /service-calls/{service_call_id}/timeline` | 200 | Session | - | - | TimelineResponse |
 | `GET /attachments` | 200 | Session | entity_type*, entity_id* | - | AttachmentListResponse |
 | `POST /attachments` | 201 | Session | - | (multipart/form-data) entity_type*, entity_id*, file* | AttachmentWithUrlResponse |
 | `GET /attachments/{attachment_id}` | 200 | Session | - | - | AttachmentWithUrlResponse |

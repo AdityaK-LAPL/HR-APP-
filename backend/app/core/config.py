@@ -122,6 +122,16 @@ class Settings(BaseSettings):
     # not an IP address is ignored.
     client_ip_header: str = Field(default="")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _strip_surrounding_whitespace(cls, data: object) -> object:
+        """A value pasted into a hosting dashboard often carries a stray tab, space or newline.
+        '\tfalse' is not a boolean and ' production' is not 'production' (it would silently
+        leave production mode off), so every text setting is stripped before it is validated."""
+        if isinstance(data, dict):
+            return {k: v.strip() if isinstance(v, str) else v for k, v in data.items()}
+        return data
+
     @field_validator("jwt_algorithm")
     @classmethod
     def validate_jwt_algorithm(cls, value: str) -> str:

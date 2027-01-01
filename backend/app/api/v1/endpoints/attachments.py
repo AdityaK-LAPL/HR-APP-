@@ -31,9 +31,7 @@ async def list_attachments(
     attachments = await attachment_service.list_attachments(
         db, actor=current_user, entity_type=entity_type, entity_id=entity_id
     )
-    return AttachmentListResponse(
-        items=[AttachmentResponse.model_validate(a) for a in attachments]
-    )
+    return AttachmentListResponse(items=[AttachmentResponse.model_validate(a) for a in attachments])
 
 
 @router.post("", response_model=AttachmentWithUrlResponse, status_code=status.HTTP_201_CREATED)

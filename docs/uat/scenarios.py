@@ -389,6 +389,46 @@ section("HR reports and Excel downloads", "Owner", [
 ])
 
 
+section("Shared and unassigned tasks", "Manager", [
+    ("UAT-TSK-01", "Manager", "Tasks", "Add one task for several people",
+     ["As Meera Manager open \"Team tasks\" > \"Add tasks\".", "Type a title, open \"Assign to\", search \"Ravi\", tick him, search \"UAT-EMP2\" (an employee ID) and tick Sunita, then \"Save task\"."],
+     ["The picker narrows as you type and finds people by name or ID.", "\"1 task added.\" - the list shows the task twice, once per person, each marked \"Shared\".", "Ravi and Sunita each see it in their own \"My tasks\"."]),
+    ("UAT-TSK-02", "Manager", "Tasks", "Add a whole list at once, some unassigned",
+     ["Click \"Add tasks\", fill Task 1, click \"Add another task\" and fill Task 2 and 3 (one with a due date).", "Leave the people empty and \"Save 3 tasks\"."],
+     ["One message says 3 tasks were added and 3 are unassigned.", "If one title is left empty nothing is saved and the row says what to fix."]),
+    ("UAT-TSK-03", "Manager", "Unassigned", "Unassigned tasks are private to the right people",
+     ["Open \"Unassigned tasks\" as Meera: the 3 tasks are there.", "Sign in as the Owner (and as Meera's own manager if there is one): they see them.", "Sign in as Bharat Manager (other branch) and as Ravi."],
+     ["Meera, the Owner and the managers above Meera see them; Bharat and every employee see nothing and cannot open the address.", "A task with no due date shows \"Not decided\"."]),
+    ("UAT-TSK-04", "Manager", "Unassigned", "Assign an unassigned task later",
+     ["On \"Unassigned tasks\" click \"Assign\" on a task, tick Ravi and Sunita, \"Assign\"."],
+     ["\"Task assigned to 2 people.\" The task leaves the unassigned list and appears for both employees; the task page shows \"Also given to\" the other person."]),
+    ("UAT-TSK-05", "Manager", "Tasks", "Decide completion for everyone",
+     ["Ravi marks his copy \"In progress\".", "Open the task as Meera, choose status Completed, tick \"Apply to everyone this task was given to\" and save."],
+     ["Ravi's status changes only on his own copy; Meera's save completes it for Sunita too. An employee never sees the tick-box."]),
+    ("UAT-TSK-06", "Manager", "Projects", "Add several tasks to a project at once, each with its own people",
+     ["Open the project \"Line 3 upgrade\" > \"Add tasks\".", "Add Task 1 for Ravi, \"Add another task\" and add Task 2 for Sunita, then \"Save 2 tasks\"."],
+     ["The project page lists the tasks under their status (Not started ...). Ravi and Sunita can open the project without anyone adding them as members, and see their task in their own task list."]),
+    ("UAT-TSK-07", "Manager", "Service calls", "Tasks inside a service call",
+     ["Open service call SC-2001 > \"Add tasks\", add two tasks for Ravi, save."],
+     ["The call page shows the tasks by status; Ravi is now on the call (no separate \"Assign someone\" needed) and sees the tasks in his own list."]),
+    ("UAT-TSK-08", "Manager", "Tasks", "Give one person several different tasks at once",
+     ["Open Ravi's page > \"Assign a task\". Add three tasks: one \"Belongs to\" a project, one to a service call, one to nothing in particular. Save."],
+     ["All three are created together; each shows under the right project / call, and Ravi has all three."]),
+    ("UAT-TSK-09", "Employee", "Service report", "A service report becomes the EOD entry",
+     ["As Ravi (assigned to SC-2001) open the call > \"Submit report\" and fill the work performed and result.", "Open \"My EOD report\"."],
+     ["A new EOD entry for today already exists with the same work, marked as written from the service report (with a link to the call); Ravi did not have to write it twice."]),
+    ("UAT-TSK-10", "Manager", "Timeline", "The project and service call timeline",
+     ["Open the project \"Line 3 upgrade\" and scroll to \"Timeline\".", "Open service call SC-2001 and look at its Timeline."],
+     ["Entries are grouped by date, newest first: tasks added (and for whom), status changes, EOD entries, and for a call the assignments, visits and reports.", "If some people involved are outside Meera's team, a note says how many tasks / EOD entries are not shown; the Owner sees everything."]),
+    ("UAT-TSK-11", "Owner", "Search", "Find a person by typing",
+     ["As the Owner open \"Company tasks\" and use the \"Assigned to\" filter: type part of a name, then an employee ID (for example UAT-EMP2).", "Do the same in \"Add tasks\" > \"Assign to\" and on the Attendance, EOD reports and Leave screens."],
+     ["The list narrows as you type, by name or by employee ID, and \"Nobody matches\" appears when nothing fits. The person already chosen stays in the list. Short lists (fewer than 6 people) have no search box."]),
+    ("UAT-TSK-12", "Manager", "Profile", "A person's tasks in sections, Overdue first",
+     ["Open Ravi's page (Users & hierarchy / My team > Ravi Engineer).", "Look at the \"Tasks\" block."],
+     ["Sections in this order: Overdue, Not started, In progress, Blocked, Completed, Cancelled, each with a count. A late, unfinished task appears only under Overdue."]),
+])
+
+
 section("Mobile, tablet, desktop and other cross-cutting checks", "Any", [
     ("UAT-DSK-01", "Any", "Desktop", "Desktop layout (1366 px or wider)",
      ["Sign in on a laptop browser (Chrome, Edge and Firefox).", "Open every item of your role's menu."],

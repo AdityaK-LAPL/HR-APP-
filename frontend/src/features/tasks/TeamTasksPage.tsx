@@ -45,8 +45,23 @@ export function TeamTasksPage() {
   const filtered = Boolean(params.status || params.assignee || params.project || params.date)
 
   const columns: Column<Task>[] = [
-    { key: 'title', header: 'Task', primary: true, cell: (t) => t.title },
-    { key: 'to', header: 'Assigned to', cell: (t) => nameOf(t.assigned_to, '…') },
+    {
+      key: 'title',
+      header: 'Task',
+      primary: true,
+      cell: (t) => (
+        <>
+          {t.title}
+          {t.task_group_id && (
+            <>
+              {' '}
+              <span className="badge badge-neutral">Shared</span>
+            </>
+          )}
+        </>
+      ),
+    },
+    { key: 'to', header: 'Assigned to', cell: (t) => (t.assigned_to ? nameOf(t.assigned_to, '…') : <span className="badge badge-warning">Unassigned</span>) },
     { key: 'status', header: 'Status', cell: (t) => <StatusBadge table={TASK_STATUS} value={t.status} /> },
     { key: 'priority', header: 'Priority', cell: (t) => <StatusBadge table={PRIORITY} value={t.priority} /> },
     { key: 'date', header: 'Task date', hideOnPhone: true, cell: (t) => formatDate(t.task_date) || '—' },
@@ -75,10 +90,10 @@ export function TeamTasksPage() {
     <section>
       <PageHeader
         title={user?.role === 'owner' ? 'Company tasks' : 'Team tasks'}
-        description={user?.role === 'owner' ? 'All work across the company: monitor it, assign new tasks and reassign existing ones.' : "Monitor your team's work, assign new tasks and reassign existing ones."}
+        description={user?.role === 'owner' ? 'All work across the company: monitor it, add tasks (for one person, several, or nobody yet) and reassign existing ones.' : "Monitor your team's work, add tasks (for one person, several, or nobody yet) and reassign existing ones."}
         actions={
           <Button icon={<Plus size={18} />} onClick={() => setAssigning(true)}>
-            Assign a task
+            Add tasks
           </Button>
         }
       />
@@ -142,11 +157,11 @@ export function TeamTasksPage() {
           <EmptyState
             icon={<CheckSquare size={24} />}
             title={filtered ? 'No tasks match these filters' : 'No tasks yet'}
-            description={filtered ? 'Clear the filters to see everything.' : 'Assign a task to get your team started.'}
+            description={filtered ? 'Clear the filters to see everything.' : 'Add tasks to get your team started - for one person, several, or nobody yet.'}
             action={
               filtered ? undefined : (
                 <Button icon={<Plus size={18} />} onClick={() => setAssigning(true)}>
-                  Assign a task
+                  Add tasks
                 </Button>
               )
             }

@@ -13,6 +13,8 @@ import { Select } from '@/components/ui/fields'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useAuth } from '@/features/auth/authContext'
+import { LinkedTasksPanel } from '@/features/tasks/LinkedTasksPanel'
+import { TimelinePanel } from '@/features/timeline/TimelinePanel'
 import { useCan } from '@/features/permissions/usePermissions'
 import { usePeople } from '@/features/people/usePeople'
 import { useSubtree } from '@/features/team/queries'
@@ -282,6 +284,8 @@ export function ServiceDetailPage() {
             </Section>
           )}
 
+          <LinkedTasksPanel link={{ kind: 'service', id: data.id, label: `call ${data.service_call_code}` }} canAdd={canAssign} />
+
           <Section
             title="Visits & support sessions"
             action={
@@ -392,6 +396,7 @@ export function ServiceDetailPage() {
             </QueryBoundary>
           </Section>
 
+          <TimelinePanel kind="service" id={data.id} />
           <AttachmentsPanel entityType="service_call" entityId={data.id} canUpload={canWork} title="Call files" />
 
           <VisitDialog

@@ -9,12 +9,16 @@ type TaskList = Schema<'TaskListResponse'>
 
 export type TaskInput = Schema<'TaskCreateRequest'>
 export type TaskPatch = Schema<'TaskUpdateRequest'>
+export type TaskBulkItem = Schema<'TaskBulkItem'>
 
 export interface TaskFilters {
   status?: string
   task_date?: string
   assigned_to?: string
   project_id?: string
+  unassigned?: boolean
+  group_id?: string
+  service_call_id?: string
   page: number
   page_size: number
 }
@@ -26,8 +30,9 @@ export const taskKeys = {
   history: (id: string) => ['tasks', 'history', id] as const,
 }
 
-export function useTasks(filters: TaskFilters) {
+export function useTasks(filters: TaskFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: taskKeys.list(filters),
     queryFn: ({ signal }) =>
       api.get<TaskList>('/tasks', {
@@ -56,8 +61,8 @@ export function useTaskHistory(id: string) {
 export function useUpdateTaskStatus() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: TaskStatus }) =>
-      api.patch<Task>(`/tasks/${id}`, { status }),
+    mutationFn: ({ id, status, applyToGroup }: { id: string; status: TaskStatus; applyToGroup?: boolean }) =>
+      api.patch<Task>(`/tasks/${id}`, { status, ...(applyToGroup ? { apply_to_group: true } : {}) }),
     onSuccess: (task) => {
       queryClient.setQueryData(taskKeys.detail(task.id), task)
       void queryClient.invalidateQueries({ queryKey: taskKeys.all })
@@ -90,5 +95,32 @@ export function useUpdateTask() {
       void queryClient.invalidateQueries({ queryKey: taskKeys.all })
       void queryClient.invalidateQueries({ queryKey: ['reports'] })
     },
+  })
+}
+
+function useRefreshTasks() {
+  const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: taskKeys.all })
+    void queryClient.invalidateQueries({ queryKey: ['reports'] })
+  }
+}
+
+/** Managers: several tasks at once, each for any number of people (none = unassigned). All or nothing. */
+export function useCreateTasksBulk() {
+  const refresh = useRefreshTasks()
+  return useMutation({
+    mutationFn: (tasks: TaskBulkItem[]) => api.post<Schema<'TaskBulkResponse'>>('/tasks/bulk', { tasks }),
+    onSuccess: refresh,
+  })
+}
+
+/** Give an unassigned task to people, or add people to a task that already has some. */
+export function useAssignTask() {
+  const refresh = useRefreshTasks()
+  return useMutation({
+    mutationFn: ({ id, assigneeIds }: { id: string; assigneeIds: string[] }) =>
+      api.post<Schema<'TaskBulkResponse'>>(`/tasks/${id}/assign`, { assignee_ids: assigneeIds }),
+    onSuccess: refresh,
   })
 }
